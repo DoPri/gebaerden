@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Reports line coverage from coverage/lcov.info and fails below a threshold.
 
-lcov only lists files a test actually loaded. Everything under lib/ counts,
-generated code and files opting out with a coverage:ignore-file header do not.
+lcov only lists files a test actually loaded. A file missing there counts with
+all its code lines as uncovered. Generated code and files opting out with a
+coverage:ignore-file header do not count.
 """
 
 import collections
 import os
+import re
 import sys
 
 THRESHOLD = float(sys.argv[1]) if len(sys.argv) > 1 else 99.0
@@ -41,6 +43,15 @@ def wanted():
             yield path
 
 
+def unseen(path):
+    """Code lines of a file lcov never saw, without comments and directives."""
+    with open(path) as source:
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", source.read(), flags=re.S)
+    code = re.sub(r"^(import|export|part|library)\b[^;]*;", "", code, flags=re.M)
+    lines = [line for line in code.splitlines() if line.strip()]
+    return dict.fromkeys(range(len(lines)), 0)
+
+
 def main():
     if not os.path.exists(REPORT):
         sys.exit(f"{REPORT} is missing, run flutter test --coverage first")
@@ -50,7 +61,7 @@ def main():
     gaps = []
 
     for path in wanted():
-        lines = hits.get(path, {})
+        lines = hits[path] if path in hits else unseen(path)
         counted = len(lines)
         hit = sum(1 for count in lines.values() if count > 0)
         total += counted

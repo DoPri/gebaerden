@@ -13,10 +13,13 @@ does not carry. Both are mirrored here under the path the engine asks for, and
 web/flutter_bootstrap.js points it at this copy.
 """
 
+import hashlib
+import json
 import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import time
 import urllib.request
@@ -47,10 +50,26 @@ def cache() -> pathlib.Path:
 
 
 def sdk() -> pathlib.Path:
-    found = shutil.which("flutter")
-    if not found:
+    # This command may be a shim that lives outside its SDK.
+    if not shutil.which("flutter"):
         sys.exit("flutter is not on the PATH")
-    return pathlib.Path(found).resolve().parent.parent
+    answer = subprocess.run(
+        ["flutter", "--version", "--machine"], check=True, capture_output=True, text=True
+    ).stdout
+    return pathlib.Path(json.loads(answer)["flutterRoot"])
+
+
+def package(name: str) -> pathlib.Path:
+    return cache() / "hosted" / "pub.dev" / f"{name}-{locked(name)}"
+
+
+def wasm_hash() -> str:
+    """Digest pinned by package sqlite3, itself covered by pubspec.lock."""
+    hashes = (package("sqlite3") / "lib/src/hook/asset_hashes.dart").read_text()
+    found = re.search(r"'sqlite3\.wasm':\s*'([0-9a-f]{64})'", hashes)
+    if not found:
+        sys.exit("package sqlite3 no longer lists a hash for sqlite3.wasm")
+    return found.group(1)
 
 
 def fetch(url: str, into: pathlib.Path) -> None:
@@ -70,7 +89,7 @@ def fetch(url: str, into: pathlib.Path) -> None:
 
 
 def main() -> None:
-    drift = cache() / "hosted" / "pub.dev" / f"drift-{locked('drift')}" / "drift_worker.js"
+    drift = package("drift") / "drift_worker.js"
     if not drift.exists():
         sys.exit(f"{drift} is missing, run flutter pub get first")
     shutil.copy(drift, WEB / "drift_worker.js")
@@ -78,6 +97,9 @@ def main() -> None:
 
     url = WASM.format(locked("sqlite3"))
     fetch(url, WEB / "sqlite3.wasm")
+    if hashlib.sha256((WEB / "sqlite3.wasm").read_bytes()).hexdigest() != wasm_hash():
+        (WEB / "sqlite3.wasm").unlink()
+        sys.exit(f"{url} does not match its hash in package sqlite3")
     print(f"sqlite3.wasm from {url.rsplit('/', 2)[1]}")
 
     engine = sdk() / "bin/cache/flutter_web_sdk/lib/_engine/engine"
