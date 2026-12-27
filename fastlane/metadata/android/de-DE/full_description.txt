@@ -15,7 +15,7 @@ Alle, die aus Interesse Gebärden lernen, unterwegs im Zug oder ganz ohne Netz.
 Suche in Tausenden Gebärden, Blättern im Alphabet, verwandte Gebärden und eine Zufallsgebärde zum Stöbern. Zu vielen Wörtern gibt es mehrere regionale Varianten. Du siehst alle und legst fest, welche der Trainer abfragt.
 
 <b>Videos in deinem Tempo</b>
-Zeitlupe bis 0,25x, Endlosschleife, Spiegeln für Linkshänder und Bild für Bild-Steuerung. Rechteinhaber und Lizenz stehen unter jedem Video.
+Zeitlupe bis 0,25x, Endlosschleife, Spiegeln für Linkshänder und Bild-für-Bild-Steuerung. Rechteinhaber und Lizenz stehen unter jedem Video.
 
 <b>Vokabeltrainer</b>
 Spaced Repetition mit FSRS, dem gleichen Algorithmus, den auch Anki nutzt. Drei Abfragearten: Selbsteinschätzung, Multiple Choice oder freies Eintippen. Die Richtung wählst du frei: Gebärde nach Wort, Wort nach Gebärde oder beides gemischt. Dazu Tageslimits für neue Karten und Wiederholungen sowie eine Statistik über deinen aktuellen Streak, gelernte Karten und anstehende Wiederholungen.
@@ -27,7 +27,7 @@ Alle Handformen von A bis Z inklusive Umlauten sowie die Zahlen von 0 bis 20. Im
 Vorgefertigte Einstiegsthemen: Begrüßung, Familie, Farben, Essen und Trinken, Zeit, Wochentage, Gefühle und Unterwegs. Dazu eigene Listen und eine "Kenne ich schon"-Liste, deren Wörter aus dem Trainer verschwinden.
 
 <b>Erinnerungen</b>
-Individuelle Erinnerungen pro Liste, an frei gewählten Wochentagen zur gewünschten Uhrzeit.
+Eigene Erinnerungen pro Liste, an frei gewählten Wochentagen und ungefähr zur gewünschten Uhrzeit.
 
 <b>Teilen</b>
 Schick deine Listen als Datei an andere. Wer die App hat, tippt den Anhang an und übernimmt sie.
@@ -36,7 +36,7 @@ Schick deine Listen als Datei an andere. Wer die App hat, tippt den Anhang an un
 Lade einzelne Wörter, ganze Buchstaben oder das komplette Wörterbuch herunter. Suche, Videos und Trainer laufen danach offline weiter, sodass du auch im Zug, im Ausland oder im Flugmodus Gebärdensprache lernen kannst.
 
 <b>Aussehen</b>
-Heller und dunkler Modus und eine frei wählbare Akzentfarbe. Die App passt jede Farbe automatisch so an, dass der Text perfekt lesbar bleibt.
+Heller und dunkler Modus und eine frei wählbare Akzentfarbe. Die App passt jede Farbe automatisch so an, dass der Text gut lesbar bleibt.
 
 <b>Quelloffen</b>
 Der gesamte Quelltext ist öffentlich und steht unter der GNU GPL 3.0. Jeder kann nachlesen, was die App tut, sie selbst bauen, einen Fehler melden oder etwas beitragen.
