@@ -369,7 +369,7 @@ class _ListScreenState extends State<ListScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await _confirm(
+    final ok = await confirmDelete(
       context,
       'Liste löschen',
       'Die Wörter selbst bleiben im Wörterbuch erhalten.',
@@ -555,28 +555,4 @@ class _AskDialogState extends State<_AskDialog> {
       ],
     );
   }
-}
-
-Future<bool?> _confirm(BuildContext context, String title, String body) {
-  return showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: context.colors.surface,
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Abbrechen'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(
-            'Löschen',
-            style: TextStyle(color: context.colors.danger),
-          ),
-        ),
-      ],
-    ),
-  );
 }

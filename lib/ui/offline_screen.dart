@@ -43,6 +43,13 @@ class _OfflineScreenState extends State<OfflineScreen> {
   }
 
   Future<void> _clear() async {
+    final ok = await confirmDelete(
+      context,
+      'Downloads löschen?',
+      'Alle heruntergeladenen Videos werden gelöscht und laufende Downloads '
+          'abgebrochen. Deine Listen und dein Lernstand bleiben erhalten.',
+    );
+    if (ok != true) return;
     // Running packages would put their files right back.
     for (final job in await widget.db.select(widget.db.packages).get()) {
       await downloads.cancelPackage(job.id);

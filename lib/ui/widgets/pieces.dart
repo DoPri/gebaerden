@@ -195,6 +195,31 @@ class Note extends StatelessWidget {
   }
 }
 
+/// Asks before something is gone for good. True only for an explicit yes.
+Future<bool?> confirmDelete(BuildContext context, String title, String body) {
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: context.colors.surface,
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Abbrechen'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(
+            'Löschen',
+            style: TextStyle(color: context.colors.danger),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 Widget insetSides(Widget child) =>
     SafeArea(top: false, bottom: false, child: child);
 

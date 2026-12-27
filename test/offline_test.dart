@@ -165,6 +165,35 @@ void main() {
     });
   });
 
+  testWidgets('clearing asks first and can be waved off', (tester) async {
+    final file = File('${channels.tempDir.path}/951.mp4')
+      ..writeAsStringSync('x');
+    await db
+        .into(db.assets)
+        .insert(
+          StoredAsset(
+            videoId: 951,
+            kind: AssetKind.video,
+            entryId: 1,
+            localPath: file.path,
+            bytes: 5,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+    await queue('entry:1', 'Hallo', PackageStatus.running);
+    await open(tester);
+
+    await hit(tester, find.text('Leeren'));
+    expect(find.text('Downloads löschen?'), findsOneWidget);
+    await hit(tester, find.text('Abbrechen'));
+    await letThrough(tester);
+
+    expect(file.existsSync(), isTrue);
+    expect(await db.select(db.assets).get(), hasLength(1));
+    expect((await package('entry:1'))?.status, PackageStatus.running);
+    await drain(tester);
+  });
+
   testWidgets('clearing stops a package that is still running', (tester) async {
     await db
         .into(db.assets)
@@ -182,6 +211,7 @@ void main() {
     await open(tester);
 
     await hit(tester, find.text('Leeren'));
+    await hit(tester, find.text('Löschen'));
     await letThrough(tester);
 
     expect(await package('entry:1'), isNull);
@@ -212,6 +242,7 @@ void main() {
 
     await open(tester);
     await hit(tester, find.text('Leeren'));
+    await hit(tester, find.text('Löschen'));
     await letThrough(tester);
 
     expect(file.existsSync(), isFalse);
