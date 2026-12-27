@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/db/database.dart';
@@ -6,6 +5,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/ui/cards.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'support.dart';

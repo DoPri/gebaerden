@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
 import 'package:fsrs/fsrs.dart' as f;
+import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../srs/scheduler.dart';

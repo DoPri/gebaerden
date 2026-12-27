@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -16,6 +15,7 @@ import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/transfer/list_file.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_storage.dart';

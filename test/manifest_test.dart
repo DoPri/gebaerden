@@ -4,9 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Verifies required Android manifest entries for plugins not validated at build time.
 void main() {
-  final manifest = File(
-    'android/app/src/main/AndroidManifest.xml',
-  ).readAsStringSync();
+  final manifest = File('android/app/src/main/AndroidManifest.xml')
+      .readAsStringSync();
 
   test('the reminder has its receivers', () {
     expect(

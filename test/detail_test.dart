@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -9,6 +8,7 @@ import 'package:gebaerden/ui/charset_screen.dart';
 import 'package:gebaerden/ui/entry_screen.dart';
 import 'package:gebaerden/ui/widgets/list_picker.dart';
 import 'package:gebaerden/ui/widgets/variant_list.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'support.dart';

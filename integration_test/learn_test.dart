@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/db/database.dart';
@@ -10,6 +9,7 @@ import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The trainer end to end on a device:
 ///   flutter test integration_test/learn_test.dart -d `device`

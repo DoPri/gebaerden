@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -10,6 +9,7 @@ import 'package:gebaerden/search/corpus.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/topics.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What both store captures share.
 ///

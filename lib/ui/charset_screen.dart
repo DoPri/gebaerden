@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../srs/charset.dart';
@@ -67,8 +67,7 @@ class _CharsetScreenState extends State<CharsetScreen> {
     } on Exception {
       if (mounted) {
         setState(() {
-          _error =
-              'Die Gebärden für das Fingeralphabet konnten nicht geladen werden.';
+          _error = 'Die Gebärden für das Fingeralphabet konnten nicht geladen werden.';
           _busy = false;
         });
       }

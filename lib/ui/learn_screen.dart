@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../db/lists.dart';
@@ -30,16 +30,13 @@ const _directions = [
 
 const _directionHints = {
   DirectionMode.recognition: 'Du siehst die Gebärde und nennst das Wort.',
-  DirectionMode.production:
-      'Du liest das Wort und gebärdest es. Hier schätzt du dich immer selbst ein.',
+  DirectionMode.production: 'Du liest das Wort und gebärdest es. Hier schätzt du dich immer selbst ein.',
   DirectionMode.both: 'Jedes Wort wird in beide Richtungen abgefragt.',
 };
 
 const _modeHints = {
-  ReviewMode.self:
-      'Du siehst die Auflösung und schätzt selbst ein, wie gut du sie wusstest.',
-  ReviewMode.choice:
-      'Multiple Choice mit vier Antworten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
+  ReviewMode.self: 'Du siehst die Auflösung und schätzt selbst ein, wie gut du sie wusstest.',
+  ReviewMode.choice: 'Multiple Choice mit vier Antworten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
   ReviewMode.typing: 'Tippe das Wort frei ein.',
 };
 

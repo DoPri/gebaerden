@@ -4066,7 +4066,6 @@ class $RecentsTable extends Recents with TableInfo<$RecentsTable, RecentItem> {
 class RecentItem extends DataClass implements Insertable<RecentItem> {
   final int id;
   final RecentKind kind;
-
   final String value;
   final String label;
   final DateTime at;
@@ -4606,30 +4605,28 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       const DriftDatabaseOptions(storeDateTimeAsText: true);
 }
 
-typedef $$EntriesTableCreateCompanionBuilder =
-    EntriesCompanion Function({
-      Value<int> id,
-      required String word,
-      Value<String?> type,
-      Value<String?> description,
-      Value<String?> language,
-      required bool hasVideo,
-      Value<ApiVideo?> currentVideo,
-      Value<List<ApiVideo>?> videos,
-      required DateTime cachedAt,
-    });
-typedef $$EntriesTableUpdateCompanionBuilder =
-    EntriesCompanion Function({
-      Value<int> id,
-      Value<String> word,
-      Value<String?> type,
-      Value<String?> description,
-      Value<String?> language,
-      Value<bool> hasVideo,
-      Value<ApiVideo?> currentVideo,
-      Value<List<ApiVideo>?> videos,
-      Value<DateTime> cachedAt,
-    });
+typedef $$EntriesTableCreateCompanionBuilder = EntriesCompanion Function({
+  Value<int> id,
+  required String word,
+  Value<String?> type,
+  Value<String?> description,
+  Value<String?> language,
+  required bool hasVideo,
+  Value<ApiVideo?> currentVideo,
+  Value<List<ApiVideo>?> videos,
+  required DateTime cachedAt,
+});
+typedef $$EntriesTableUpdateCompanionBuilder = EntriesCompanion Function({
+  Value<int> id,
+  Value<String> word,
+  Value<String?> type,
+  Value<String?> description,
+  Value<String?> language,
+  Value<bool> hasVideo,
+  Value<ApiVideo?> currentVideo,
+  Value<List<ApiVideo>?> videos,
+  Value<DateTime> cachedAt,
+});
 
 class $$EntriesTableFilterComposer
     extends Composer<_$AppDatabase, $EntriesTable> {
@@ -4859,7 +4856,16 @@ class $$EntriesTableTableManager
                 cachedAt: cachedAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$EntriesTable, CachedEntry>(table),
+                  BaseReferences<_$AppDatabase, $EntriesTable, CachedEntry>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -4880,26 +4886,24 @@ typedef $$EntriesTableProcessedTableManager =
       CachedEntry,
       PrefetchHooks Function()
     >;
-typedef $$AssetsTableCreateCompanionBuilder =
-    AssetsCompanion Function({
-      required int videoId,
-      required AssetKind kind,
-      required int entryId,
-      required String localPath,
-      required int bytes,
-      required DateTime downloadedAt,
-      Value<int> rowid,
-    });
-typedef $$AssetsTableUpdateCompanionBuilder =
-    AssetsCompanion Function({
-      Value<int> videoId,
-      Value<AssetKind> kind,
-      Value<int> entryId,
-      Value<String> localPath,
-      Value<int> bytes,
-      Value<DateTime> downloadedAt,
-      Value<int> rowid,
-    });
+typedef $$AssetsTableCreateCompanionBuilder = AssetsCompanion Function({
+  required int videoId,
+  required AssetKind kind,
+  required int entryId,
+  required String localPath,
+  required int bytes,
+  required DateTime downloadedAt,
+  Value<int> rowid,
+});
+typedef $$AssetsTableUpdateCompanionBuilder = AssetsCompanion Function({
+  Value<int> videoId,
+  Value<AssetKind> kind,
+  Value<int> entryId,
+  Value<String> localPath,
+  Value<int> bytes,
+  Value<DateTime> downloadedAt,
+  Value<int> rowid,
+});
 
 class $$AssetsTableFilterComposer
     extends Composer<_$AppDatabase, $AssetsTable> {
@@ -5078,7 +5082,16 @@ class $$AssetsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$AssetsTable, StoredAsset>(table),
+                  BaseReferences<_$AppDatabase, $AssetsTable, StoredAsset>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -5099,38 +5112,36 @@ typedef $$AssetsTableProcessedTableManager =
       StoredAsset,
       PrefetchHooks Function()
     >;
-typedef $$CardsTableCreateCompanionBuilder =
-    CardsCompanion Function({
-      required String id,
-      required int entryId,
-      required Direction direction,
-      required int state,
-      Value<int?> step,
-      Value<double?> stability,
-      Value<double?> difficulty,
-      required DateTime due,
-      Value<DateTime?> lastReview,
-      Value<int> reps,
-      Value<int> lapses,
-      Value<bool> suspended,
-      Value<int> rowid,
-    });
-typedef $$CardsTableUpdateCompanionBuilder =
-    CardsCompanion Function({
-      Value<String> id,
-      Value<int> entryId,
-      Value<Direction> direction,
-      Value<int> state,
-      Value<int?> step,
-      Value<double?> stability,
-      Value<double?> difficulty,
-      Value<DateTime> due,
-      Value<DateTime?> lastReview,
-      Value<int> reps,
-      Value<int> lapses,
-      Value<bool> suspended,
-      Value<int> rowid,
-    });
+typedef $$CardsTableCreateCompanionBuilder = CardsCompanion Function({
+  required String id,
+  required int entryId,
+  required Direction direction,
+  required int state,
+  Value<int?> step,
+  Value<double?> stability,
+  Value<double?> difficulty,
+  required DateTime due,
+  Value<DateTime?> lastReview,
+  Value<int> reps,
+  Value<int> lapses,
+  Value<bool> suspended,
+  Value<int> rowid,
+});
+typedef $$CardsTableUpdateCompanionBuilder = CardsCompanion Function({
+  Value<String> id,
+  Value<int> entryId,
+  Value<Direction> direction,
+  Value<int> state,
+  Value<int?> step,
+  Value<double?> stability,
+  Value<double?> difficulty,
+  Value<DateTime> due,
+  Value<DateTime?> lastReview,
+  Value<int> reps,
+  Value<int> lapses,
+  Value<bool> suspended,
+  Value<int> rowid,
+});
 
 class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
   $$CardsTableFilterComposer({
@@ -5409,7 +5420,16 @@ class $$CardsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CardsTable, StoredCard>(table),
+                  BaseReferences<_$AppDatabase, $CardsTable, StoredCard>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -5430,24 +5450,22 @@ typedef $$CardsTableProcessedTableManager =
       StoredCard,
       PrefetchHooks Function()
     >;
-typedef $$ReviewsTableCreateCompanionBuilder =
-    ReviewsCompanion Function({
-      Value<int> id,
-      required String cardId,
-      required int entryId,
-      required int rating,
-      required DateTime reviewedAt,
-      required String before,
-    });
-typedef $$ReviewsTableUpdateCompanionBuilder =
-    ReviewsCompanion Function({
-      Value<int> id,
-      Value<String> cardId,
-      Value<int> entryId,
-      Value<int> rating,
-      Value<DateTime> reviewedAt,
-      Value<String> before,
-    });
+typedef $$ReviewsTableCreateCompanionBuilder = ReviewsCompanion Function({
+  Value<int> id,
+  required String cardId,
+  required int entryId,
+  required int rating,
+  required DateTime reviewedAt,
+  required String before,
+});
+typedef $$ReviewsTableUpdateCompanionBuilder = ReviewsCompanion Function({
+  Value<int> id,
+  Value<String> cardId,
+  Value<int> entryId,
+  Value<int> rating,
+  Value<DateTime> reviewedAt,
+  Value<String> before,
+});
 
 class $$ReviewsTableFilterComposer
     extends Composer<_$AppDatabase, $ReviewsTable> {
@@ -5621,7 +5639,16 @@ class $$ReviewsTableTableManager
                 before: before,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ReviewsTable, StoredReview>(table),
+                  BaseReferences<_$AppDatabase, $ReviewsTable, StoredReview>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -5645,28 +5672,26 @@ typedef $$ReviewsTableProcessedTableManager =
       StoredReview,
       PrefetchHooks Function()
     >;
-typedef $$ListsTableCreateCompanionBuilder =
-    ListsCompanion Function({
-      required String id,
-      required String name,
-      required ListKind kind,
-      required DateTime createdAt,
-      required DateTime updatedAt,
-      Value<int?> newPerDay,
-      Value<int?> reviewPerDay,
-      Value<int> rowid,
-    });
-typedef $$ListsTableUpdateCompanionBuilder =
-    ListsCompanion Function({
-      Value<String> id,
-      Value<String> name,
-      Value<ListKind> kind,
-      Value<DateTime> createdAt,
-      Value<DateTime> updatedAt,
-      Value<int?> newPerDay,
-      Value<int?> reviewPerDay,
-      Value<int> rowid,
-    });
+typedef $$ListsTableCreateCompanionBuilder = ListsCompanion Function({
+  required String id,
+  required String name,
+  required ListKind kind,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int?> newPerDay,
+  Value<int?> reviewPerDay,
+  Value<int> rowid,
+});
+typedef $$ListsTableUpdateCompanionBuilder = ListsCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<ListKind> kind,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int?> newPerDay,
+  Value<int?> reviewPerDay,
+  Value<int> rowid,
+});
 
 class $$ListsTableFilterComposer extends Composer<_$AppDatabase, $ListsTable> {
   $$ListsTableFilterComposer({
@@ -5858,7 +5883,16 @@ class $$ListsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ListsTable, StoredList>(table),
+                  BaseReferences<_$AppDatabase, $ListsTable, StoredList>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -5879,20 +5913,18 @@ typedef $$ListsTableProcessedTableManager =
       StoredList,
       PrefetchHooks Function()
     >;
-typedef $$ListItemsTableCreateCompanionBuilder =
-    ListItemsCompanion Function({
-      required String listId,
-      required int entryId,
-      required DateTime addedAt,
-      Value<int> rowid,
-    });
-typedef $$ListItemsTableUpdateCompanionBuilder =
-    ListItemsCompanion Function({
-      Value<String> listId,
-      Value<int> entryId,
-      Value<DateTime> addedAt,
-      Value<int> rowid,
-    });
+typedef $$ListItemsTableCreateCompanionBuilder = ListItemsCompanion Function({
+  required String listId,
+  required int entryId,
+  required DateTime addedAt,
+  Value<int> rowid,
+});
+typedef $$ListItemsTableUpdateCompanionBuilder = ListItemsCompanion Function({
+  Value<String> listId,
+  Value<int> entryId,
+  Value<DateTime> addedAt,
+  Value<int> rowid,
+});
 
 class $$ListItemsTableFilterComposer
     extends Composer<_$AppDatabase, $ListItemsTable> {
@@ -6017,7 +6049,16 @@ class $$ListItemsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ListItemsTable, StoredListItem>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ListItemsTable,
+                    StoredListItem
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6041,22 +6082,20 @@ typedef $$ListItemsTableProcessedTableManager =
       StoredListItem,
       PrefetchHooks Function()
     >;
-typedef $$RemindersTableCreateCompanionBuilder =
-    RemindersCompanion Function({
-      Value<int> id,
-      required String listId,
-      required String days,
-      required int hour,
-      required int minute,
-    });
-typedef $$RemindersTableUpdateCompanionBuilder =
-    RemindersCompanion Function({
-      Value<int> id,
-      Value<String> listId,
-      Value<String> days,
-      Value<int> hour,
-      Value<int> minute,
-    });
+typedef $$RemindersTableCreateCompanionBuilder = RemindersCompanion Function({
+  Value<int> id,
+  required String listId,
+  required String days,
+  required int hour,
+  required int minute,
+});
+typedef $$RemindersTableUpdateCompanionBuilder = RemindersCompanion Function({
+  Value<int> id,
+  Value<String> listId,
+  Value<String> days,
+  Value<int> hour,
+  Value<int> minute,
+});
 
 class $$RemindersTableFilterComposer
     extends Composer<_$AppDatabase, $RemindersTable> {
@@ -6211,7 +6250,16 @@ class $$RemindersTableTableManager
                 minute: minute,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$RemindersTable, StoredReminder>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RemindersTable,
+                    StoredReminder
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6235,32 +6283,30 @@ typedef $$RemindersTableProcessedTableManager =
       StoredReminder,
       PrefetchHooks Function()
     >;
-typedef $$PackagesTableCreateCompanionBuilder =
-    PackagesCompanion Function({
-      required String id,
-      required String label,
-      required String spec,
-      required PackageStatus status,
-      Value<int> done,
-      Value<int> total,
-      Value<int> bytes,
-      Value<String?> error,
-      required DateTime updatedAt,
-      Value<int> rowid,
-    });
-typedef $$PackagesTableUpdateCompanionBuilder =
-    PackagesCompanion Function({
-      Value<String> id,
-      Value<String> label,
-      Value<String> spec,
-      Value<PackageStatus> status,
-      Value<int> done,
-      Value<int> total,
-      Value<int> bytes,
-      Value<String?> error,
-      Value<DateTime> updatedAt,
-      Value<int> rowid,
-    });
+typedef $$PackagesTableCreateCompanionBuilder = PackagesCompanion Function({
+  required String id,
+  required String label,
+  required String spec,
+  required PackageStatus status,
+  Value<int> done,
+  Value<int> total,
+  Value<int> bytes,
+  Value<String?> error,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$PackagesTableUpdateCompanionBuilder = PackagesCompanion Function({
+  Value<String> id,
+  Value<String> label,
+  Value<String> spec,
+  Value<PackageStatus> status,
+  Value<int> done,
+  Value<int> total,
+  Value<int> bytes,
+  Value<String?> error,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
 
 class $$PackagesTableFilterComposer
     extends Composer<_$AppDatabase, $PackagesTable> {
@@ -6488,7 +6534,16 @@ class $$PackagesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PackagesTable, StoredPackage>(table),
+                  BaseReferences<_$AppDatabase, $PackagesTable, StoredPackage>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6512,18 +6567,16 @@ typedef $$PackagesTableProcessedTableManager =
       StoredPackage,
       PrefetchHooks Function()
     >;
-typedef $$SettingsTableCreateCompanionBuilder =
-    SettingsCompanion Function({
-      required String key,
-      required Object? value,
-      Value<int> rowid,
-    });
-typedef $$SettingsTableUpdateCompanionBuilder =
-    SettingsCompanion Function({
-      Value<String> key,
-      Value<Object?> value,
-      Value<int> rowid,
-    });
+typedef $$SettingsTableCreateCompanionBuilder = SettingsCompanion Function({
+  required String key,
+  required Object? value,
+  Value<int> rowid,
+});
+typedef $$SettingsTableUpdateCompanionBuilder = SettingsCompanion Function({
+  Value<String> key,
+  Value<Object?> value,
+  Value<int> rowid,
+});
 
 class $$SettingsTableFilterComposer
     extends Composer<_$AppDatabase, $SettingsTable> {
@@ -6611,24 +6664,27 @@ class $$SettingsTableTableManager
               $$SettingsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SettingsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> key = const Value.absent(),
-                Value<Object?> value = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => SettingsCompanion(key: key, value: value, rowid: rowid),
-          createCompanionCallback:
-              ({
-                required String key,
-                required Object? value,
-                Value<int> rowid = const Value.absent(),
-              }) => SettingsCompanion.insert(
-                key: key,
-                value: value,
-                rowid: rowid,
-              ),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<Object?> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => SettingsCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback: ({
+            required String key,
+            required Object? value,
+            Value<int> rowid = const Value.absent(),
+          }) => SettingsCompanion.insert(key: key, value: value, rowid: rowid),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$SettingsTable, StoredSetting>(table),
+                  BaseReferences<_$AppDatabase, $SettingsTable, StoredSetting>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6652,22 +6708,20 @@ typedef $$SettingsTableProcessedTableManager =
       StoredSetting,
       PrefetchHooks Function()
     >;
-typedef $$RecentsTableCreateCompanionBuilder =
-    RecentsCompanion Function({
-      Value<int> id,
-      required RecentKind kind,
-      required String value,
-      required String label,
-      required DateTime at,
-    });
-typedef $$RecentsTableUpdateCompanionBuilder =
-    RecentsCompanion Function({
-      Value<int> id,
-      Value<RecentKind> kind,
-      Value<String> value,
-      Value<String> label,
-      Value<DateTime> at,
-    });
+typedef $$RecentsTableCreateCompanionBuilder = RecentsCompanion Function({
+  Value<int> id,
+  required RecentKind kind,
+  required String value,
+  required String label,
+  required DateTime at,
+});
+typedef $$RecentsTableUpdateCompanionBuilder = RecentsCompanion Function({
+  Value<int> id,
+  Value<RecentKind> kind,
+  Value<String> value,
+  Value<String> label,
+  Value<DateTime> at,
+});
 
 class $$RecentsTableFilterComposer
     extends Composer<_$AppDatabase, $RecentsTable> {
@@ -6823,7 +6877,16 @@ class $$RecentsTableTableManager
                 at: at,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$RecentsTable, RecentItem>(table),
+                  BaseReferences<_$AppDatabase, $RecentsTable, RecentItem>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6844,20 +6907,18 @@ typedef $$RecentsTableProcessedTableManager =
       RecentItem,
       PrefetchHooks Function()
     >;
-typedef $$VariantsTableCreateCompanionBuilder =
-    VariantsCompanion Function({
-      Value<int> entryId,
-      required int videoId,
-      Value<ApiVideo?> video,
-      required DateTime at,
-    });
-typedef $$VariantsTableUpdateCompanionBuilder =
-    VariantsCompanion Function({
-      Value<int> entryId,
-      Value<int> videoId,
-      Value<ApiVideo?> video,
-      Value<DateTime> at,
-    });
+typedef $$VariantsTableCreateCompanionBuilder = VariantsCompanion Function({
+  Value<int> entryId,
+  required int videoId,
+  Value<ApiVideo?> video,
+  required DateTime at,
+});
+typedef $$VariantsTableUpdateCompanionBuilder = VariantsCompanion Function({
+  Value<int> entryId,
+  Value<int> videoId,
+  Value<ApiVideo?> video,
+  Value<DateTime> at,
+});
 
 class $$VariantsTableFilterComposer
     extends Composer<_$AppDatabase, $VariantsTable> {
@@ -6996,7 +7057,16 @@ class $$VariantsTableTableManager
                 at: at,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$VariantsTable, StoredVariant>(table),
+                  BaseReferences<_$AppDatabase, $VariantsTable, StoredVariant>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

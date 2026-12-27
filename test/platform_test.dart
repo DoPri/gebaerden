@@ -1,5 +1,4 @@
 import 'package:background_downloader/background_downloader.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -8,6 +7,7 @@ import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/topics.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_storage.dart';

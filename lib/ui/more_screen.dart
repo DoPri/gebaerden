@@ -1,7 +1,7 @@
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../db/database.dart';
@@ -277,7 +277,8 @@ class _AccentDialogState extends State<_AccentDialog> {
           pickerColor: _color,
           onColorChanged: (color) => setState(() => _color = color),
           enableAlpha: false,
-          labelTypes: const [ColorLabelType.hsl],
+          // Its label dropdown needs a Material library that Flutter deprecated.
+          labelTypes: const [],
           pickerAreaBorderRadius: BorderRadius.circular(4),
           portraitOnly: true,
         ),
@@ -547,8 +548,7 @@ class _BackupState extends State<_Backup> {
           note += ' ${count(fetched, 'Wort', 'Wörter')} importiert.';
         }
       } on Exception {
-        note +=
-            ' Die Wörter werden geladen, sobald eine Internetverbindung besteht.';
+        note += ' Die Wörter werden geladen, sobald eine Internetverbindung besteht.';
       }
       if (mounted) setState(() => _note = note);
     } on BackupError catch (e) {

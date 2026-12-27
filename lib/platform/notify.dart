@@ -70,9 +70,9 @@ class Reminder {
   return (hour: hour, minute: minute);
 }
 
-String encodeReminders(List<Reminder> reminders) => [
-  for (final r in reminders) '${(r.days.toList()..sort()).join()} ${r.time}',
-].join('\n');
+String encodeReminders(List<Reminder> reminders) =>
+    [for (final r in reminders) '${(r.days.toList()..sort()).join()} ${r.time}']
+        .join('\n');
 
 List<Reminder> parseReminders(String value) {
   final out = <Reminder>[];

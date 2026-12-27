@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
@@ -16,6 +15,7 @@ import 'package:gebaerden/ui/learn_screen.dart';
 import 'package:gebaerden/ui/lists_screen.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_video.dart';
@@ -277,9 +277,8 @@ void main() {
       await tester.tap(find.text('Begrüßung').last);
       await settle(tester, steps: 20);
 
-      final list = (await allLists(
-        db,
-      )).firstWhere((l) => l.name == 'Begrüßung');
+      final list = (await allLists(db))
+          .firstWhere((l) => l.name == 'Begrüßung');
       expect(await listEntryIds(db, list.id), isNotEmpty);
       await drain(tester);
     });

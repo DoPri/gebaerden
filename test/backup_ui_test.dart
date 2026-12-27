@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
@@ -11,6 +10,7 @@ import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/more_screen.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';

@@ -31,6 +31,5 @@ linter:
     - sort_pub_dependencies
     - test_types_in_equals
     - throw_in_finally
-    - unnecessary_await_in_return
     - unnecessary_parenthesis
     - use_string_buffers

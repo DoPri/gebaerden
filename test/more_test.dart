@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -12,6 +11,7 @@ import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/more_screen.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';

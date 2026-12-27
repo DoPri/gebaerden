@@ -31,9 +31,15 @@ class FakeChannels {
   List<Map<String, Object?>> active = [];
   late final Directory tempDir;
 
-  MockStreamHandlerEventSink? _connectivity;
-
-  void reportConnectivity(List<String> kinds) => _connectivity?.success(kinds);
+  // background_downloader shares this stream and may subscribe before a mock
+  // exists, so events go to its channel instead of a captured sink.
+  void reportConnectivity(List<String> kinds) =>
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            'dev.fluttercommunity.plus/connectivity_status',
+            const StandardMethodCodec().encodeSuccessEnvelope(kinds),
+            (_) {},
+          );
 
   void install() {
     // Explicitly binds Android plugin implementation in test environment.
@@ -46,9 +52,7 @@ class FakeChannels {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(
           const EventChannel('dev.fluttercommunity.plus/connectivity_status'),
-          MockStreamHandler.inline(
-            onListen: (arguments, sink) => _connectivity = sink,
-          ),
+          MockStreamHandler.inline(onListen: (arguments, sink) {}),
         );
 
     _handle('dexterous.com/flutter/local_notifications', (call) {
@@ -96,7 +100,7 @@ class FakeChannels {
     ]) {
       _handle(name, (call) {
         final args = call.arguments;
-        if (call.method == 'enqueue') {
+        if (call.method == 'enqueue' || call.method == 'resume') {
           _queue(jsonDecode((args as List<Object?>).first! as String) as Map);
           return true;
         }

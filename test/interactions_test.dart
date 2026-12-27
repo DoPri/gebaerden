@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/recent.dart';
@@ -13,6 +12,7 @@ import 'package:gebaerden/ui/more_screen.dart';
 import 'package:gebaerden/ui/offline_screen.dart';
 import 'package:gebaerden/ui/widgets/pieces.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';

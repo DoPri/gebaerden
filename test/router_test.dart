@@ -1,5 +1,4 @@
 import 'package:background_downloader/background_downloader.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -11,6 +10,7 @@ import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/ui/router.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_storage.dart';
@@ -55,7 +55,7 @@ void main() {
           theme: appTheme(Brightness.light),
           locale: appLocale,
           supportedLocales: appLocales,
-          localizationsDelegates: appDelegates,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           routerConfig: router,
         ),
       ),
@@ -200,9 +200,8 @@ void main() {
     await tester.tap(find.byTooltip('Liste duplizieren'));
     await settle(tester);
 
-    final copy = (await allLists(
-      db,
-    )).firstWhere((l) => l.name.endsWith('(Kopie)'));
+    final copy = (await allLists(db))
+        .firstWhere((l) => l.name.endsWith('(Kopie)'));
     expect(await listEntryIds(db, copy.id), [1]);
     expect(find.text('Küche (Kopie)'), findsWidgets);
     await drain(tester);

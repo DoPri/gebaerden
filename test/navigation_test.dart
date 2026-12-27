@@ -1,5 +1,4 @@
 import 'package:background_downloader/background_downloader.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -17,6 +16,7 @@ import 'package:gebaerden/ui/router.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_storage.dart';
@@ -62,7 +62,7 @@ void main() {
           theme: appTheme(Brightness.light),
           locale: appLocale,
           supportedLocales: appLocales,
-          localizationsDelegates: appDelegates,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           routerConfig: router,
         ),
       ),

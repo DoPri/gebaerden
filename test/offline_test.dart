@@ -133,6 +133,11 @@ void main() {
       await open(tester);
 
       await hit(tester, find.byTooltip('Fortsetzen'));
+      // background_downloader queues its writes outside our fake clock.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await settle(tester, steps: 1);
+      }
 
       expect((await package('entry:1'))?.status, PackageStatus.done);
       await drain(tester);

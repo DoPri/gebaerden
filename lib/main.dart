@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import 'db/database.dart';
@@ -20,11 +19,6 @@ import 'ui/tour.dart';
 
 const appLocale = Locale('de');
 const appLocales = [appLocale];
-const appDelegates = <LocalizationsDelegate<Object?>>[
-  GlobalMaterialLocalizations.delegate,
-  GlobalWidgetsLocalizations.delegate,
-  GlobalCupertinoLocalizations.delegate,
-];
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -145,7 +139,7 @@ class _GebaerdenAppState extends State<GebaerdenApp>
             debugShowCheckedModeBanner: false,
             locale: appLocale,
             supportedLocales: appLocales,
-            localizationsDelegates: appDelegates,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             theme: appTheme(Brightness.light, widget.settings.accent),
             darkTheme: appTheme(Brightness.dark, widget.settings.accent),
             themeMode: widget.settings.themeMode,

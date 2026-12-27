@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -8,6 +7,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/ui/widgets/reminder_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';
