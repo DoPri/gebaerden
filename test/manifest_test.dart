@@ -71,6 +71,18 @@ void main() {
     expect(manifest, contains('android:name=".PackageAction"'));
   });
 
+  test('notifications show a hand', () {
+    // Android only keeps an outline, and our full icon is a filled disc.
+    for (final path in [
+      'lib/platform/notify.dart',
+      'android/app/src/main/kotlin/gg/prinz/gebaerden/PackageJob.kt',
+    ]) {
+      final source = File(path).readAsStringSync();
+      expect(source, contains('ic_launcher_foreground'), reason: path);
+      expect(source, isNot(matches(r'ic_launcher\b')), reason: path);
+    }
+  });
+
   test('nothing asks for a foreground service', () {
     // Google Play wants a declaration and a video for each of them.
     for (final entry in [
