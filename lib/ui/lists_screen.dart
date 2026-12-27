@@ -387,74 +387,60 @@ class _ListScreenState extends State<ListScreen> {
     final c = context.colors;
     final list = _list;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          list?.name ?? '…',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        actions: [
-          if (list != null) ...[
-            IconButton(
-              icon: const Icon(Icons.share_outlined, size: 19),
-              color: c.fgMuted,
-              tooltip: 'Liste teilen',
-              onPressed: () => shareList(widget.db, list),
-            ),
-            IconButton(
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              color: c.fgMuted,
-              tooltip: 'Liste duplizieren',
-              onPressed: () async {
-                final copy = await duplicateList(
-                  widget.db,
-                  widget.id,
-                  '${list.name} (Kopie)',
-                );
-                if (copy != null && context.mounted) {
-                  context.pushReplacement('/listen/${copy.id}');
-                }
-              },
-            ),
-            if (!isSystem(list)) ...[
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                color: c.fgMuted,
-                tooltip: 'Liste umbenennen',
-                onPressed: _rename,
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 19),
-                color: c.danger,
-                tooltip: 'Liste löschen',
-                onPressed: _delete,
-              ),
-            ],
-          ],
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(
-        EntryListView(
-          db: widget.db,
-          entries: _entries,
-          header: _header(),
-          onOpen: (entry) => context.push('/eintrag/${entry.id}'),
-          trailing: (entry) => IconButton(
-            icon: const Icon(Icons.delete_outline, size: 18),
+    return DetailScaffold(
+      title: list?.name ?? '…',
+      actions: [
+        if (list != null) ...[
+          IconButton(
+            icon: const Icon(Icons.share_outlined, size: 19),
             color: c.fgMuted,
-            tooltip: '${entry.word} aus der Liste entfernen',
+            tooltip: 'Liste teilen',
+            onPressed: () => shareList(widget.db, list),
+          ),
+          IconButton(
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            color: c.fgMuted,
+            tooltip: 'Liste duplizieren',
             onPressed: () async {
-              await removeFromList(widget.db, widget.id, [entry.id]);
-              await _load();
+              final copy = await duplicateList(
+                widget.db,
+                widget.id,
+                '${list.name} (Kopie)',
+              );
+              if (copy != null && context.mounted) {
+                context.pushReplacement('/listen/${copy.id}');
+              }
             },
           ),
+          if (!isSystem(list)) ...[
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              color: c.fgMuted,
+              tooltip: 'Liste umbenennen',
+              onPressed: _rename,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 19),
+              color: c.danger,
+              tooltip: 'Liste löschen',
+              onPressed: _delete,
+            ),
+          ],
+        ],
+      ],
+      body: EntryListView(
+        db: widget.db,
+        entries: _entries,
+        header: _header(),
+        onOpen: (entry) => context.push('/eintrag/${entry.id}'),
+        trailing: (entry) => IconButton(
+          icon: const Icon(Icons.delete_outline, size: 18),
+          color: c.fgMuted,
+          tooltip: '${entry.word} aus der Liste entfernen',
+          onPressed: () async {
+            await removeFromList(widget.db, widget.id, [entry.id]);
+            await _load();
+          },
         ),
       ),
     );

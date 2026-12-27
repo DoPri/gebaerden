@@ -395,43 +395,28 @@ class _LetterScreenState extends State<LetterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final settings = SettingsScope.of(context);
     final rows = settings.showWithoutVideo
         ? _entries
         : _entries.where((e) => e.hasVideo).toList();
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.letter,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(
-        rows.isEmpty
-            ? Note(
-                _busy
-                    ? 'Lädt…'
-                    : _failed
-                    ? 'Das hat nicht funktioniert. '
-                          'Bitte überprüfe deine Verbindung.'
-                    : 'Nichts gefunden.',
-                problem: _failed,
-              )
-            : EntryListView(
-                db: widget.db,
-                entries: rows,
-                onOpen: (entry) => context.push('/eintrag/${entry.id}'),
-              ),
-      ),
+    return DetailScaffold(
+      title: widget.letter,
+      body: rows.isEmpty
+          ? Note(
+              _busy
+                  ? 'Lädt…'
+                  : _failed
+                  ? 'Das hat nicht funktioniert. '
+                        'Bitte überprüfe deine Verbindung.'
+                  : 'Nichts gefunden.',
+              problem: _failed,
+            )
+          : EntryListView(
+              db: widget.db,
+              entries: rows,
+              onOpen: (entry) => context.push('/eintrag/${entry.id}'),
+            ),
     );
   }
 }

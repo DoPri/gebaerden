@@ -423,23 +423,9 @@ class _NewestScreenState extends State<NewestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          'Neu im Wörterbuch',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (true) {
+    return DetailScaffold(
+      title: 'Neu im Wörterbuch',
+      body: switch (true) {
         _ when _entries.isNotEmpty => EntryListView(
           db: widget.db,
           entries: _entries,
@@ -451,7 +437,7 @@ class _NewestScreenState extends State<NewestScreen> {
           problem: true,
         ),
         _ => const Note('Nichts gefunden.'),
-      }),
+      },
     );
   }
 }

@@ -63,21 +63,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text('Offline', style: Theme.of(context).textTheme.titleMedium),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(_body(context)),
-    );
+    return DetailScaffold(title: 'Offline', body: _body(context));
   }
 
   Widget _body(BuildContext context) {

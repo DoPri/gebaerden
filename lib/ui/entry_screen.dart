@@ -99,38 +99,26 @@ class _EntryScreenState extends State<EntryScreen> {
     final c = context.colors;
     final entry = _entry;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          entry?.word ?? '…',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        actions: [
-          if (entry != null)
-            IconButton(
-              icon: const Icon(Icons.share_outlined, size: 19),
-              color: c.fgMuted,
-              tooltip: 'Gebärde teilen',
-              onPressed: () => SharePlus.instance.share(
-                ShareParams(
-                  text: signdictUrl(
-                    entry.id,
-                    _videos.elementAtOrNull(_chosen)?.id,
-                  ),
-                  subject: entry.word,
+    return DetailScaffold(
+      title: entry?.word ?? '…',
+      actions: [
+        if (entry != null)
+          IconButton(
+            icon: const Icon(Icons.share_outlined, size: 19),
+            color: c.fgMuted,
+            tooltip: 'Gebärde teilen',
+            onPressed: () => SharePlus.instance.share(
+              ShareParams(
+                text: signdictUrl(
+                  entry.id,
+                  _videos.elementAtOrNull(_chosen)?.id,
                 ),
+                subject: entry.word,
               ),
             ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (entry) {
+          ),
+      ],
+      body: switch (entry) {
         null when _failed => const Note(
           'Die Gebärde konnte nicht geladen werden.',
           problem: true,
@@ -210,7 +198,7 @@ class _EntryScreenState extends State<EntryScreen> {
             ),
           ],
         ),
-      }),
+      },
     );
   }
 }

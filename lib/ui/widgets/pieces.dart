@@ -220,6 +220,39 @@ Future<bool?> confirmDelete(BuildContext context, String title, String body) {
   );
 }
 
+/// A pushed screen: a bar with a way back and a body clear of any cutout.
+class DetailScaffold extends StatelessWidget {
+  const DetailScaffold({
+    required this.title,
+    required this.body,
+    this.actions,
+    super.key,
+  });
+
+  final String title;
+  final Widget body;
+  final List<Widget>? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.bg,
+        surfaceTintColor: Colors.transparent,
+        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        actions: actions,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: c.border),
+        ),
+      ),
+      body: insetSides(body),
+    );
+  }
+}
+
 Widget insetSides(Widget child) =>
     SafeArea(top: false, bottom: false, child: child);
 

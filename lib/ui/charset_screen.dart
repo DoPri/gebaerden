@@ -117,21 +117,11 @@ class _CharsetScreenState extends State<CharsetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final title = _isAlphabet ? 'Fingeralphabet' : 'Zahlen';
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (true) {
+    return DetailScaffold(
+      title: title,
+      body: switch (true) {
         _ when _busy => const Note('Lädt…'),
         _ when _error != null => Note(_error!, problem: true),
         _ when _set.isEmpty => Note(
@@ -162,7 +152,7 @@ class _CharsetScreenState extends State<CharsetScreen> {
             ),
           ],
         ),
-      }),
+      },
     );
   }
 
