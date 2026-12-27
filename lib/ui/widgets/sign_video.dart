@@ -175,18 +175,22 @@ class _SignVideoState extends State<SignVideo> {
                   ? MediaQuery.sizeOf(context).height * 0.38
                   : double.infinity,
             ),
-            child: Semantics(
-              label: widget.label,
-              child: AspectRatio(
-                aspectRatio: player?.value.aspectRatio ?? 16 / 9,
-                child: ColoredBox(
-                  color: Colors.black,
-                  child: player == null || !player.value.isInitialized
-                      ? _Poster(_poster)
-                      : Transform.flip(
-                          flipX: settings.mirror,
-                          child: VideoPlayer(player),
-                        ),
+            // A list forces its full width on children and would stretch this clip.
+            child: Align(
+              heightFactor: 1,
+              child: Semantics(
+                label: widget.label,
+                child: AspectRatio(
+                  aspectRatio: player?.value.aspectRatio ?? 16 / 9,
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: player == null || !player.value.isInitialized
+                        ? _Poster(_poster)
+                        : Transform.flip(
+                            flipX: settings.mirror,
+                            child: VideoPlayer(player),
+                          ),
+                  ),
                 ),
               ),
             ),

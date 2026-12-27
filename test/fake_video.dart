@@ -27,6 +27,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   }
 
   var duration = const Duration(seconds: 2);
+
+  /// Chosen to fit a test viewport.
+  var size = const Size(640, 240);
   var _next = 0;
   final _events = <int, StreamController<VideoEvent>>{};
   final _positions = <int, Duration>{};
@@ -56,8 +59,7 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
         VideoEvent(
           eventType: VideoEventType.initialized,
           duration: duration,
-          // Dimensions chosen to fit test viewport.
-          size: const Size(640, 240),
+          size: size,
         ),
       );
     }

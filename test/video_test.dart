@@ -75,6 +75,21 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
   });
 
+  testWidgets('a clip keeps its shape where it has to be small', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(640, 360)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    player.size = const Size(640, 480);
+    await open(tester, compact: true, controls: false);
+
+    final shown = tester.getSize(find.byType(VideoPlayer));
+    expect(shown.width / shown.height, moreOrLessEquals(4 / 3, epsilon: 0.01));
+    expect(shown.height, lessThan(360 * 0.4));
+  });
+
   testWidgets('leaving while a clip starts frees its player', (tester) async {
     player.starting = Completer<void>();
     await open(tester);
