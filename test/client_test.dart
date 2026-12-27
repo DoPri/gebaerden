@@ -117,4 +117,18 @@ void main() {
     await Future.wait([...calls, barge]);
     pump.cancel();
   });
+
+  testWidgets('a server that never answers is given up on', (tester) async {
+    useClient(MockClient((_) => Completer<http.Response>().future));
+    Object? failure;
+    unawaited(
+      gql('query {}').then<void>((_) {}, onError: (Object e) => failure = e),
+    );
+
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(seconds: 10));
+    }
+
+    expect(failure, isA<TimeoutException>());
+  });
 }

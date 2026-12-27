@@ -14,6 +14,7 @@ const endpoint = String.fromEnvironment(
 const _maxConcurrent = 4;
 const _minGap = Duration(milliseconds: 60);
 const _maxAttempts = 3;
+const _patience = Duration(seconds: 20);
 
 class ApiError implements Exception {
   ApiError(this.message, [this.status]);
@@ -27,12 +28,15 @@ class ApiError implements Exception {
 
 /// Deterministic 200 OK GraphQL errors are not retried.
 class GraphqlError implements Exception {
-  GraphqlError(this.messages);
+  GraphqlError(this.messages, [this.data]);
 
   final List<String> messages;
 
+  /// What SignDict could answer next to its errors.
+  final Map<String, dynamic>? data;
+
   bool get notFound =>
-      messages.any((m) => m.toLowerCase().contains('not found'));
+      messages.every((m) => m.toLowerCase().contains('not found'));
 
   @override
   String toString() => 'GraphqlError: ${messages.join('; ')}';
@@ -116,23 +120,27 @@ Future<Map<String, dynamic>> _once(
   String query,
   Map<String, dynamic> variables,
 ) async {
-  final res = await _client.post(
-    Uri.parse(endpoint),
-    headers: const {'Content-Type': 'application/json'},
-    body: jsonEncode({'query': query, 'variables': variables}),
-  );
+  final res = await _client
+      .post(
+        Uri.parse(endpoint),
+        headers: const {'Content-Type': 'application/json'},
+        body: jsonEncode({'query': query, 'variables': variables}),
+      )
+      .timeout(_patience);
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
     throw ApiError('SignDict responded ${res.statusCode}', res.statusCode);
   }
 
   final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  final data = body['data'] as Map<String, dynamic>?;
   final errors = body['errors'] as List?;
   if (errors != null && errors.isNotEmpty) {
-    throw GraphqlError([for (final e in errors) '${(e as Map)['message']}']);
+    throw GraphqlError([
+      for (final e in errors) '${(e as Map)['message']}',
+    ], data);
   }
 
-  final data = body['data'] as Map<String, dynamic>?;
   if (data == null) throw ApiError('SignDict returned no data');
   return data;
 }

@@ -28,6 +28,17 @@ void main() {
   });
 
   group('offline search', () {
+    test('a word written while an index is read is found later', () async {
+      await Future.wait([
+        offlineSearch(db, 'Haus'),
+        cacheEntries(db, [
+          sampleEntry(id: 7, text: 'Igel', currentVideo: sampleVideo),
+        ]),
+      ]);
+
+      expect((await offlineSearch(db, 'Igel')).single.id, 7);
+    });
+
     test('exact hit comes first', () async {
       final hits = await offlineSearch(db, 'Haus');
       expect(hits.first.word, 'Haus');

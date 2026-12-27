@@ -68,7 +68,8 @@ void main() {
 
     final batches = await iterateIndex().toList();
     expect(batches, hasLength(2));
-    expect(page, 3);
+    // Two pages with words, and an empty one is asked twice.
+    expect(page, 4);
   });
 
   test('lastIndexPage walks forward from a low hint', () async {

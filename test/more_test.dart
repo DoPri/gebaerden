@@ -102,7 +102,7 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('a damaged section is named after the picker', (tester) async {
+    testWidgets('a damaged file changes nothing and says so', (tester) async {
       // Section parse errors surface after picker dialog dismissal.
       final file = File('${tmp.path}/kaputt.json')
         ..writeAsStringSync(
@@ -127,7 +127,10 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(find.text('Der Abschnitt cards ist beschädigt.'), findsOneWidget);
+      expect(
+        find.text('Die Sicherung ist beschädigt. Es wurde nichts importiert.'),
+        findsOneWidget,
+      );
       expect(await db.select(db.cards).get(), isEmpty);
       await drain(tester);
     });

@@ -140,6 +140,10 @@ void main() {
     expect(find.widgetWithText(EntryRow, 'Haus'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     await drain(tester);
+    // A request itself is only given up after its time limit.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 25));
+    }
   });
 
   group('the spelling drill', () {

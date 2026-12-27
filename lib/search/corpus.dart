@@ -21,6 +21,7 @@ Future<int> syncDictionary(AppDatabase db, {CancelToken? cancel}) async {
     seen += batch.length;
   }
 
+  if (seen == 0) return 0;
   // Marks synced only after full index walk finishes successfully.
   await db
       .into(db.settings)
@@ -32,8 +33,7 @@ Future<int> syncDictionary(AppDatabase db, {CancelToken? cancel}) async {
 Future<bool> syncDictionaryOnce(AppDatabase db, {CancelToken? cancel}) async {
   try {
     if (await dictionarySynced(db)) return true;
-    await syncDictionary(db, cancel: cancel);
-    return true;
+    return await syncDictionary(db, cancel: cancel) > 0;
   } catch (_) {
     return false;
   }
