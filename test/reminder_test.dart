@@ -131,6 +131,7 @@ void main() {
   });
 
   test('refreshing rewrites the count without asking again', () async {
+    await initNotifications();
     await refreshReminders([(reminder: _daily, listId: 'kueche', due: 3)]);
 
     expect(channels.scheduled.single['body'], '3 Karten warten auf dich.');
@@ -158,6 +159,7 @@ void main() {
   });
 
   test('two refreshes at once do not mix their alarms', () async {
+    await initNotifications();
     const evening = Reminder(days: {1, 2}, hour: 20, minute: 0);
     await Future.wait([
       refreshReminders([(reminder: _weekdays, listId: 'alt', due: 3)]),
