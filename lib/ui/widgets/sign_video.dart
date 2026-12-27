@@ -261,6 +261,7 @@ class _Controls extends StatelessWidget {
       // Two groups, so a narrow screen breaks between them.
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,

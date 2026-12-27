@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
@@ -98,6 +99,18 @@ void main() {
     expect(
       find.textContaining('Das Video lässt sich gerade nicht abspielen.'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('controls share one line in a browser', (tester) async {
+    // Desktop browsers draw icon buttons smaller than a speed button.
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await open(tester);
+    debugDefaultTargetPlatformOverride = null;
+
+    expect(
+      tester.getCenter(find.byTooltip('Vollbild')).dy,
+      tester.getCenter(find.byTooltip('Spiegeln')).dy,
     );
   });
 
