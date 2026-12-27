@@ -262,7 +262,7 @@ void main() {
       });
       await settle(tester);
 
-      expect(channels.enqueued, contains('951-video'));
+      expect(channels.jobs.single['id'], 'entry:1');
       await drain(tester);
     });
 

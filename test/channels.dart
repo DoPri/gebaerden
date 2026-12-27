@@ -13,6 +13,9 @@ class FakeChannels {
   final scheduled = <Map<Object?, Object?>>[];
   final enqueued = <String>[];
   final queue = <String, String>{};
+  final jobs = <Map<Object?, Object?>>[];
+  final stopped = <String>[];
+  bool jobsAllowed = true;
 
   void _queue(Map<Object?, Object?> task) {
     final id = '${task['taskId']}';
@@ -134,6 +137,16 @@ class FakeChannels {
         };
       });
     }
+
+    _handle('gg.prinz.gebaerden/downloads', (call) {
+      final args = call.arguments as Map<Object?, Object?>;
+      if (call.method == 'stop') {
+        stopped.add('${args['id']}');
+        return null;
+      }
+      if (jobsAllowed) jobs.add(args);
+      return jobsAllowed;
+    });
 
     _handle(
       'receive_sharing_intent/messages',

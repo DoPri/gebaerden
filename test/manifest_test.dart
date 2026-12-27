@@ -55,17 +55,31 @@ void main() {
     expect(manifest, contains('android.permission.INTERNET'));
   });
 
-  test('the downloader may hold a foreground service', () {
-    // Required on Android API 34+ to run foreground data sync services beyond 9 minutes.
-    expect(manifest, contains('android.permission.FOREGROUND_SERVICE'));
+  test('a package may run as a user-initiated job', () {
+    expect(manifest, contains('android.permission.RUN_USER_INITIATED_JOBS'));
+    // A job that needs a network is refused without it.
+    expect(manifest, contains('android.permission.ACCESS_NETWORK_STATE'));
     expect(
       manifest,
-      contains('android.permission.FOREGROUND_SERVICE_DATA_SYNC'),
+      matches(
+        RegExp(
+          r'android:name="\.PackageJob"[^>]*'
+          r'android:permission="android\.permission\.BIND_JOB_SERVICE"',
+        ),
+      ),
     );
-    expect(
-      manifest,
-      contains('androidx.work.impl.foreground.SystemForegroundService'),
-    );
-    expect(manifest, contains('android:foregroundServiceType="dataSync"'));
+    expect(manifest, contains('android:name=".PackageAction"'));
+  });
+
+  test('nothing asks for a foreground service', () {
+    // Google Play wants a declaration and a video for each of them.
+    for (final entry in [
+      r'android\.permission\.FOREGROUND_SERVICE"',
+      r'background_downloader\.UIDTJobService"',
+    ]) {
+      expect(manifest, matches(RegExp('$entry\\s+tools:node="remove"')));
+    }
+    expect(manifest, isNot(contains('foregroundServiceType')));
+    expect(manifest, isNot(contains('FOREGROUND_SERVICE_')));
   });
 }

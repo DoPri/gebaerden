@@ -3,8 +3,11 @@ package gg.prinz.gebaerden
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.PersistableBundle
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -14,6 +17,28 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) = super.onNewIntent(ownCopy(intent))
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "gg.prinz.gebaerden/downloads").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val extras = PersistableBundle()
+                    for (key in listOf("id", "label", "plan", "log")) {
+                        extras.putString(key, call.argument(key))
+                    }
+                    extras.putInt("count", call.argument<Int>("count")!!)
+                    result.success(PackageJob.start(applicationContext, extras))
+                }
+                "stop" -> {
+                    PackageJob.stop(applicationContext, call.argument("id")!!)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
 
     // receive_sharing_intent writes to any file name a foreign app reports and
     // reads paths it has no right to. It only ever gets to see this copy.

@@ -131,7 +131,8 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   const SectionLabel('Pakete'),
                   const SizedBox(height: 6),
                   Text(
-                    'Der Download läuft weiter, auch wenn du die App schließt.',
+                    'Der Download läuft im Hintergrund weiter. Wird er '
+                    'unterbrochen, geht es beim nächsten Öffnen der App weiter.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -143,7 +144,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
             ),
             _Package(
               label: 'Alle Gebärden',
-              hint: 'Circa 4.000 Stück, etwa 450 MB.',
+              hint: 'Etwa 4.500 Gebärden, rund 900 MB.',
               onTap: () => downloads.startPackage(const AllPackage()),
             ),
             for (final list in _lists)

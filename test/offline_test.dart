@@ -194,6 +194,20 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('it says what a download takes and does', (tester) async {
+    await open(tester);
+
+    expect(find.text('Etwa 4.500 Gebärden, rund 900 MB.'), findsOneWidget);
+    expect(
+      find.text(
+        'Der Download läuft im Hintergrund weiter. Wird er unterbrochen, geht '
+        'es beim nächsten Öffnen der App weiter.',
+      ),
+      findsOneWidget,
+    );
+    await drain(tester);
+  });
+
   testWidgets('clearing stops a package that is still running', (tester) async {
     await db
         .into(db.assets)
@@ -215,10 +229,7 @@ void main() {
     await letThrough(tester);
 
     expect(await package('entry:1'), isNull);
-    expect(
-      channels.calls,
-      contains('com.bbflight.background_downloader.reset'),
-    );
+    expect(channels.stopped, contains('entry:1'));
     await drain(tester);
   });
 

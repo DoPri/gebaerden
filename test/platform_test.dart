@@ -113,10 +113,20 @@ void main() {
     test('a list package walks the list', () async {
       await cacheEntries(db, [
         sampleEntry(id: 1, text: 'A', currentVideo: sampleVideo),
-        sampleEntry(id: 2, text: 'B', currentVideo: sampleVideo),
+        sampleEntry(
+          id: 2,
+          text: 'B',
+          currentVideo: const ApiVideo(
+            id: 952,
+            videoUrl: 'https://example.invalid/y.mp4',
+            thumbnailUrl: 'https://example.invalid/y.jpg',
+          ),
+        ),
+        // Shares its clip with entry 1, which is fetched once.
+        sampleEntry(id: 3, text: 'C', currentVideo: sampleVideo),
       ]);
       final list = await createList(db, 'Küche');
-      await addToList(db, list.id, [1, 2]);
+      await addToList(db, list.id, [1, 2, 3]);
 
       downloads = Downloads(db);
       await downloads.startPackage(ListPackage(list.id, 'Küche'));
@@ -198,31 +208,6 @@ void main() {
 
       expect(await db.select(db.assets).get(), isEmpty);
     });
-
-    test('a run left over from a kill goes back in the queue', () async {
-      await db
-          .into(db.packages)
-          .insert(
-            StoredPackage(
-              id: 'all',
-              label: 'Alle Gebärden',
-              spec: '{"kind":"all"}',
-              status: PackageStatus.running,
-              done: 3,
-              total: 10,
-              bytes: 0,
-              updatedAt: DateTime.now(),
-            ),
-          );
-
-      downloads = Downloads(db);
-      await downloads.reconcile();
-
-      final row = await (db.select(
-        db.packages,
-      )..where((t) => t.id.equals('all'))).getSingle();
-      expect(row.status, PackageStatus.queued);
-    });
   });
 
   group('more downloads', () {
@@ -265,7 +250,7 @@ void main() {
                   {
                     'id': page,
                     'text': 'Wort $page',
-                    'currentVideo': sampleVideo.toJson(),
+                    'currentVideo': {...sampleVideo.toJson(), 'id': 950 + page},
                   },
                 ]
               : <Object>[],

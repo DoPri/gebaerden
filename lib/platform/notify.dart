@@ -96,8 +96,10 @@ tz.TZDateTime nextOccurrence(
 
 // Partition notification IDs to allow independent cancellation.
 const _firstPackageId = 1000;
+const _packageIds = 100000;
 
-int _packageId(String group) => _firstPackageId + group.hashCode.abs() % 100000;
+int _packageId(String group) =>
+    _firstPackageId + group.hashCode.abs() % _packageIds;
 
 typedef PackageAction = void Function(String action, String group);
 
@@ -210,7 +212,8 @@ Future<void> hidePackage(String group) async {
   await _plugin.cancel(id: _packageId(group));
 }
 
-// Clear stale notifications from killed processes.
+// Clear stale notifications from killed processes. Higher ids belong to jobs
+// that are still at work, see PackageJob.kt.
 Future<void> hideAllPackages() async {
   final android = _plugin
       .resolvePlatformSpecificImplementation<
@@ -219,8 +222,9 @@ Future<void> hideAllPackages() async {
   if (android == null) return;
 
   for (final active in await android.getActiveNotifications()) {
-    if ((active.id ?? 0) >= _firstPackageId) {
-      await _plugin.cancel(id: active.id!);
+    final id = active.id ?? 0;
+    if (id >= _firstPackageId && id < _firstPackageId + _packageIds) {
+      await _plugin.cancel(id: id);
     }
   }
 }

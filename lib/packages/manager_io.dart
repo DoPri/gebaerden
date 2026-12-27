@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:background_downloader/background_downloader.dart';
+import 'package:background_downloader/background_downloader.dart'
+    show FileDownloader, PermissionStatus, PermissionType;
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../api/client.dart';
 import '../api/queries.dart';
@@ -13,27 +16,28 @@ import '../db/repo.dart';
 import '../media/variants.dart';
 import '../platform/notify.dart';
 import '../search/dictionary.dart';
+import 'job_queue.dart';
+import 'plugin_queue.dart';
+import 'queue.dart';
 import 'spec.dart';
 
 export 'spec.dart';
 
 const downloadsAvailable = true;
 
-const _folder = 'media';
-const _base = BaseDirectory.applicationSupport;
-
-String _fileName(int videoId, AssetKind kind) =>
-    kind == AssetKind.video ? '$videoId.mp4' : '$videoId.jpg';
-
-String _taskId(int videoId, AssetKind kind) => '$videoId-${kind.name}';
-
 class Downloads {
-  Downloads(this._db);
+  Downloads(this._db, {PackageQueue? queue})
+    : _queue =
+          queue ??
+          (defaultTargetPlatform == TargetPlatform.android
+              ? JobQueue()
+              : PluginQueue());
 
   final AppDatabase _db;
-  StreamSubscription<TaskUpdate>? _sub;
+  final PackageQueue _queue;
+  StreamSubscription<String>? _sub;
 
-  // Debounce task table queries across bulk updates.
+  // Debounce queries across bulk updates.
   final _dirty = <String>{};
   Timer? _flush;
 
@@ -41,8 +45,7 @@ class Downloads {
   final _rerun = <String>{};
 
   Future<void> start() async {
-    // Must listen before resumeFromBackground replays updates.
-    _sub = FileDownloader().updates.listen(_onUpdate);
+    _sub = _queue.changes.listen(_onChange);
 
     // Clear stale notifications from killed processes.
     await hideAllPackages();
@@ -55,36 +58,44 @@ class Downloads {
 
     packageActionHandler = _onPackageAction;
 
-    // Android kills background tasks after 9 minutes without foreground service.
-    await FileDownloader().configure(
-      androidConfig: (Config.runInForeground, Config.always),
-    );
-
-    await FileDownloader().trackTasks();
-    // Replay background completions buffered while app was suspended.
-    await FileDownloader().resumeFromBackground();
-    await reconcile();
-
-    // Drops orphaned records before reviving valid killed tasks.
-    await _dropOrphans();
-    await FileDownloader().rescheduleKilledTasks();
-  }
-
-  // Prevent rescheduleKilledTasks from restarting aborted packages.
-  Future<void> _dropOrphans() async {
-    final running = {
-      for (final row in await (_db.select(
-        _db.packages,
-      )..where((t) => t.status.equalsValue(PackageStatus.running))).get())
-        row.id,
-    };
-
-    for (final record in await FileDownloader().database.allRecords()) {
-      if (record.status.isFinalState) continue;
-      if (running.contains(record.task.group)) continue;
-      await FileDownloader().database.deleteRecordWithId(record.taskId);
+    await _dropMissing();
+    final open =
+        await (_db.select(_db.packages)..where(
+              (t) =>
+                  t.status.equalsValue(PackageStatus.running) |
+                  t.status.equalsValue(PackageStatus.queued),
+            ))
+            .get();
+    await _queue.start({for (final row in open) row.id});
+    // Planning may need a network and must not hold up a first screen.
+    for (final row in open) {
+      unawaited(_carryOn(row));
     }
   }
+
+  // Dart was gone, so whatever was not handed over by then is still open.
+  Future<void> _carryOn(StoredPackage row) async {
+    final plan = await _plan(row.id);
+    if (plan == null) return _begin(_specOf(row));
+
+    await _setStatus(row.id, PackageStatus.running);
+    final run = _runs[row.id] = CancelToken();
+    try {
+      await _handOver(plan, run, fresh: false);
+      await _refresh(row.id);
+      // Without a job nothing would ever move, so offer a button instead.
+    } on Object {
+      if (!run.isCancelled) await _setStatus(row.id, PackageStatus.queued);
+    }
+  }
+
+  Future<void> _setStatus(String id, PackageStatus status) =>
+      (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
+        PackagesCompanion(
+          status: Value(status),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 
   // Avoid platform call delays in start/pause/cancel and prevent test deadlocks.
   StreamSubscription<void>? _rows;
@@ -107,7 +118,9 @@ class Downloads {
   }
 
   Future<void> _mirror(StoredPackage row) async {
-    if (row.status == PackageStatus.done) {
+    final elsewhere =
+        row.status == PackageStatus.running && _queue.showsProgress;
+    if (row.status == PackageStatus.done || elsewhere) {
       await hidePackage(row.id);
       return;
     }
@@ -126,18 +139,11 @@ class Downloads {
     packageActionHandler = null;
     await _rows?.cancel();
     await _sub?.cancel();
+    await _queue.dispose();
   }
 
-  Future<void> _onUpdate(TaskUpdate update) async {
-    if (update is! TaskStatusUpdate) return;
-    // System pauses on timeout or network loss; auto-resume immediately.
-    final task = update.task;
-    if (update.status == TaskStatus.paused && task is DownloadTask) {
-      unawaited(FileDownloader().resume(task));
-    }
-    if (update.status == TaskStatus.complete) await _record(update.task);
-
-    _dirty.add(update.task.group);
+  void _onChange(String id) {
+    _dirty.add(id);
     _flush ??= Timer(const Duration(milliseconds: 400), () {
       _flush = null;
       final groups = _dirty.toList();
@@ -162,76 +168,97 @@ class Downloads {
     }
   }
 
-  Future<void> _record(Task task) async {
-    final meta = jsonDecode(task.metaData) as Map<String, dynamic>;
-    final path = await task.filePath();
-    final file = File(path);
-    if (!file.existsSync()) return;
+  final _plans = <String, _Progress>{};
 
-    await _db
-        .into(_db.assets)
-        .insertOnConflictUpdate(
-          StoredAsset(
-            videoId: meta['videoId'] as int,
-            kind: AssetKind.values.byName(meta['kind'] as String),
-            entryId: meta['entryId'] as int,
-            localPath: path,
-            bytes: file.lengthSync(),
-            downloadedAt: DateTime.now(),
-          ),
-        );
+  Future<PackagePlan?> _plan(String id) async => (await _progress(id))?.plan;
+
+  Future<_Progress?> _progress(String id) async {
+    final known = _plans[id];
+    if (known != null) return known;
+    final plan = await PackagePlan.read(id);
+    return plan == null ? null : _plans[id] ??= _Progress(plan);
   }
 
-  Future<void> _refreshRow(String group) async {
-    final known = await (_db.select(
-      _db.packages,
-    )..where((t) => t.id.equals(group))).getSingleOrNull();
-    if (known == null) return;
+  /// Writes down what arrived since its last look.
+  Future<Map<String, FileState>> _collect(_Progress progress) async {
+    final states = await _queue.states(progress.plan.id);
+    final folder = await _mediaPath();
+    final fresh = <StoredAsset>[];
+    for (final file in progress.plan.files) {
+      if (states[file.name] != FileState.done) continue;
+      if (!progress.recorded.add(file.name)) continue;
+      final source = File('$folder/${file.name}');
+      if (!source.existsSync()) continue;
+      fresh.add(
+        StoredAsset(
+          videoId: file.videoId,
+          kind: file.kind,
+          entryId: file.entryId,
+          localPath: source.path,
+          bytes: source.lengthSync(),
+          downloadedAt: DateTime.now(),
+        ),
+      );
+    }
+    if (fresh.isEmpty) return states;
 
-    final records = await FileDownloader().database.allRecords(group: group);
-    final done = records.where((r) => r.status == TaskStatus.complete).length;
-    final failed = records.where((r) => r.status == TaskStatus.failed).length;
-    final open = records.where((r) => !r.status.isFinalState).length;
-    final settled = records.where((r) => r.status.isFinalState).length;
-    final stopped = records.any((r) => r.status == TaskStatus.canceled);
-    final bytes = await _bytes(records);
-
-    // Atomic read-modify-write prevents overwriting a concurrent pause.
-    await _db.transaction(
-      () => _write(group, done, failed, open, settled, stopped, bytes),
+    progress.bytes += fresh.fold(0, (sum, asset) => sum + asset.bytes);
+    await _db.batch(
+      (b) => b.insertAll(_db.assets, fresh, mode: InsertMode.insertOrIgnore),
     );
+    return states;
   }
 
-  Future<void> _write(
-    String group,
-    int done,
-    int failed,
-    int open,
-    int settled,
-    bool stopped,
-    int bytes,
+  Future<String> _mediaPath() async =>
+      '${(await getApplicationSupportDirectory()).path}/$mediaFolder';
+
+  Future<void> _refreshRow(String id) async {
+    final progress = await _progress(id);
+    if (progress == null) return;
+
+    final states = await _collect(progress);
+    // Restarted or stopped meanwhile, these numbers belong to an old run.
+    if (!identical(_plans[id], progress)) return;
+    // Atomic read-modify-write prevents overwriting a concurrent pause.
+    final status = await _db.transaction(
+      () => _write(progress, states.values.toList()),
+    );
+    final over = status == PackageStatus.done || status == PackageStatus.error;
+    if (over && identical(_plans[id], progress)) {
+      await _forget(id);
+    }
+  }
+
+  Future<PackageStatus?> _write(
+    _Progress progress,
+    List<FileState> states,
   ) async {
+    final id = progress.plan.id;
     final row = await (_db.select(
       _db.packages,
-    )..where((t) => t.id.equals(group))).getSingleOrNull();
-    if (row == null) return;
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null || row.status == PackageStatus.paused) return null;
 
-    if (row.status == PackageStatus.paused) return;
+    int count(FileState state) => states.where((s) => s == state).length;
+    final done = count(FileState.done);
+    final failed = count(FileState.failed);
+    final stopped = count(FileState.stopped);
 
     final status = switch (row.status) {
-      _ when open > 0 => PackageStatus.running,
-      // Downloader records only exist once enqueued; total is the true yardstick.
-      _ when settled < row.total => PackageStatus.running,
+      // Files show up here once they are handed over, a plan knows them all.
+      _ when done + failed + stopped < progress.plan.files.length =>
+        PackageStatus.running,
+      // iOS gave up on some, another start or a tap takes them on.
+      _ when stopped > 0 => PackageStatus.queued,
       // Upstream 403s on single assets are non-fatal unless all files fail.
       _ when failed > 0 && done == 0 => PackageStatus.error,
-      _ when stopped => row.status,
       _ => PackageStatus.done,
     };
 
-    await (_db.update(_db.packages)..where((t) => t.id.equals(group))).write(
+    await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
       PackagesCompanion(
         done: Value(done),
-        bytes: Value(bytes),
+        bytes: Value(progress.bytes),
         status: Value(status),
         error: Value(switch (failed) {
           0 => null,
@@ -241,22 +268,7 @@ class Downloads {
         updatedAt: Value(DateTime.now()),
       ),
     );
-  }
-
-  // Scope asset query to video IDs extracted from task IDs.
-  Future<int> _bytes(List<TaskRecord> records) async {
-    final mine = records.map((r) => r.taskId).toSet();
-    final videoIds = <int>{
-      for (final task in mine) ?int.tryParse(task.split('-').first),
-    };
-    if (videoIds.isEmpty) return 0;
-
-    final rows = await (_db.select(
-      _db.assets,
-    )..where((t) => t.videoId.isIn(videoIds))).get();
-    return rows
-        .where((a) => mine.contains(_taskId(a.videoId, a.kind)))
-        .fold<int>(0, (sum, a) => sum + a.bytes);
+    return status;
   }
 
   Future<List<CachedEntry>> _resolve(PackageSpec spec, CancelToken run) async {
@@ -277,17 +289,15 @@ class Downloads {
     }
   }
 
-  Future<List<DownloadTask>> _tasks(
-    String group,
-    List<CachedEntry> entries,
-  ) async {
+  Future<List<MediaFile>> _files(List<CachedEntry> entries) async {
     final videos = await preferredVideos(_db, entries);
     final have = {
       for (final row in await _db.select(_db.assets).get())
         '${row.videoId}-${row.kind.name}',
     };
 
-    final tasks = <DownloadTask>[];
+    // Entries may share a clip, it is only fetched once.
+    final files = <String, MediaFile>{};
     for (final entry in entries) {
       final video = videos[entry.id];
       if (video?.videoUrl == null) continue;
@@ -297,31 +307,16 @@ class Downloads {
         (AssetKind.thumbnail, video.thumbnailUrl),
       ]) {
         if (url == null) continue;
-        final id = _taskId(video.id, kind);
-        if (have.contains(id)) continue;
-
-        tasks.add(
-          DownloadTask(
-            taskId: id,
-            url: url,
-            filename: _fileName(video.id, kind),
-            directory: _folder,
-            baseDirectory: _base,
-            group: group,
-            updates: Updates.statusAndProgress,
-            retries: 3,
-            // Parks task on timeout/network drop instead of failing.
-            allowPause: true,
-            metaData: jsonEncode({
-              'videoId': video.id,
-              'kind': kind.name,
-              'entryId': entry.id,
-            }),
-          ),
+        final file = MediaFile(
+          videoId: video.id,
+          kind: kind,
+          entryId: entry.id,
+          url: url,
         );
+        if (!have.contains(file.id)) files.putIfAbsent(file.id, () => file);
       }
     }
-    return tasks;
+    return files.values.toList();
   }
 
   Future<void> _askForNotifications() async {
@@ -344,6 +339,10 @@ class Downloads {
 
   Future<void> startPackage(PackageSpec spec) async {
     await _askForNotifications();
+    await _begin(spec);
+  }
+
+  Future<void> _begin(PackageSpec spec) async {
     _release(spec.id);
     final run = _runs[spec.id] = CancelToken();
     await _db
@@ -362,28 +361,35 @@ class Downloads {
         );
 
     try {
-      final tasks = await _tasks(spec.id, await _resolve(spec, run));
+      final files = await _files(await _resolve(spec, run));
       // An earlier run may still be handing over its last block.
       await _feeding[spec.id];
       run.throwIfCancelled();
-      // Prevent old task records from skewing progress counts.
-      await FileDownloader().database.deleteAllRecords(group: spec.id);
+      final plan = PackagePlan(spec.id, spec.label, files);
+      if (files.isEmpty) {
+        await _forget(spec.id);
+      } else {
+        await plan.save();
+        _plans[spec.id] = _Progress(plan);
+      }
       run.throwIfCancelled();
       await (_db.update(
         _db.packages,
       )..where((t) => t.id.equals(spec.id))).write(
         PackagesCompanion(
           done: const Value(0),
-          total: Value(tasks.length),
+          total: Value(files.length),
           bytes: const Value(0),
           status: Value(
-            tasks.isEmpty ? PackageStatus.done : PackageStatus.running,
+            files.isEmpty ? PackageStatus.done : PackageStatus.running,
           ),
           updatedAt: Value(DateTime.now()),
         ),
       );
-      await _enqueue(spec.id, tasks, run);
+      if (files.isNotEmpty) await _handOver(plan, run, fresh: true);
     } on Cancelled {
+      // Nobody took over, so this plan has no owner.
+      if (!_runs.containsKey(spec.id)) await _forget(spec.id);
       return;
       // Catch Error (e.g. JSON cast failures) to prevent stuck queued status.
     } on Object {
@@ -403,38 +409,41 @@ class Downloads {
     }
   }
 
-  // Enqueue in chunks to allow fast pause/cancel response.
-  static const _block = 50;
-
   final _feeding = <String, Future<void>>{};
 
-  Future<void> _enqueue(
-    String id,
-    List<DownloadTask> tasks,
-    CancelToken run,
-  ) async {
-    final feed = _feed(tasks, run);
-    _feeding[id] = feed;
+  Future<void> _handOver(
+    PackagePlan plan,
+    CancelToken run, {
+    required bool fresh,
+  }) async {
+    final feed = _queue.put(plan, run, fresh: fresh);
+    _feeding[plan.id] = feed;
     try {
       await feed;
     } finally {
-      _feeding.remove(id);
+      _feeding.remove(plan.id);
     }
   }
 
-  Future<void> _feed(List<DownloadTask> tasks, CancelToken run) async {
-    for (var at = 0; at < tasks.length; at += _block) {
-      if (run.isCancelled) return;
-      await FileDownloader().enqueueAll(tasks.skip(at).take(_block));
-    }
-  }
-
-  // reset avoids slow item-by-item cancel; record deletion prevents revival.
-  Future<void> _stop(String id) async {
+  Future<_Progress?> _stop(String id) async {
     // Ensure in-flight chunk finishes before reset.
-    await _feeding[id];
-    await FileDownloader().reset(group: id);
-    await FileDownloader().database.deleteAllRecords(group: id);
+    try {
+      await _feeding[id];
+    } on Object {
+      // Whoever handed it over deals with that.
+    }
+    await _queue.stop(id);
+    // What arrived up to now stays on this device and has to be known.
+    final progress = await _progress(id);
+    if (progress != null) await _collect(progress);
+    await _forget(id);
+    return progress;
+  }
+
+  Future<void> _forget(String id) async {
+    _plans.remove(id);
+    await _queue.forget(id);
+    await PackagePlan.remove(id);
   }
 
   void _onPackageAction(String action, String group) {
@@ -448,13 +457,18 @@ class Downloads {
 
   Future<void> pausePackage(String id) async {
     _release(id);
-    await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
-      PackagesCompanion(
-        status: const Value(PackageStatus.paused),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
-    await _stop(id);
+    await _setStatus(id, PackageStatus.paused);
+    final progress = await _stop(id);
+    if (progress == null) return;
+    await (_db.update(_db.packages)..where(
+          (t) => t.id.equals(id) & t.status.equalsValue(PackageStatus.paused),
+        ))
+        .write(
+          PackagesCompanion(
+            done: Value(progress.recorded.length),
+            bytes: Value(progress.bytes),
+          ),
+        );
   }
 
   Future<void> resumeById(String id) async {
@@ -464,9 +478,10 @@ class Downloads {
     if (row != null) await resumePackage(row);
   }
 
-  Future<void> resumePackage(StoredPackage row) => startPackage(
-    PackageSpec.fromJson(jsonDecode(row.spec) as Map<String, dynamic>),
-  );
+  PackageSpec _specOf(StoredPackage row) =>
+      PackageSpec.fromJson(jsonDecode(row.spec) as Map<String, dynamic>);
+
+  Future<void> resumePackage(StoredPackage row) => startPackage(_specOf(row));
 
   Future<void> cancelPackage(String id) async {
     _release(id);
@@ -475,42 +490,25 @@ class Downloads {
   }
 
   Future<void> reconcile() async {
-    final records = await FileDownloader().database.allRecords();
-    final assets = await _db.select(_db.assets).get();
-    final known = {for (final a in assets) _taskId(a.videoId, a.kind)};
-
-    // Avoid rewriting thousands of already cached asset records.
-    for (final record in records) {
-      if (record.status != TaskStatus.complete) continue;
-      if (known.contains(record.taskId)) continue;
-      await _record(record.task);
-    }
-
-    // Purge records if files were deleted externally.
-    final gone = assets.where((a) => !File(a.localPath).existsSync()).toList();
-    if (gone.isNotEmpty) {
-      await _db.batch((b) {
-        for (final asset in gone) {
-          b.delete(_db.assets, asset);
-        }
-      });
-    }
-
-    // Running packages with no active native tasks were killed.
-    final busy = records
-        .where((r) => !r.status.isFinalState)
-        .map((r) => r.task.group)
-        .toSet();
-
+    await _dropMissing();
     final running = await (_db.select(
       _db.packages,
     )..where((t) => t.status.equalsValue(PackageStatus.running))).get();
-    for (final row in running.where((r) => !busy.contains(r.id))) {
-      // Mark queued so subsequent updates can revive it; paused is user-only.
-      await (_db.update(_db.packages)..where((t) => t.id.equals(row.id))).write(
-        const PackagesCompanion(status: Value(PackageStatus.queued)),
-      );
+    for (final row in running) {
+      await _refresh(row.id);
     }
+  }
+
+  // Purge records if files were deleted externally.
+  Future<void> _dropMissing() async {
+    final assets = await _db.select(_db.assets).get();
+    final gone = assets.where((a) => !File(a.localPath).existsSync()).toList();
+    if (gone.isEmpty) return;
+    await _db.batch((b) {
+      for (final asset in gone) {
+        b.delete(_db.assets, asset);
+      }
+    });
   }
 
   Future<void> removeDownloads(List<int> entryIds) async {
@@ -531,6 +529,14 @@ class Downloads {
     )..where((t) => t.entryId.equals(entryId))).get();
     return rows.isNotEmpty;
   }
+}
+
+class _Progress {
+  _Progress(this.plan);
+
+  final PackagePlan plan;
+  final recorded = <String>{};
+  int bytes = 0;
 }
 
 late Downloads downloads;

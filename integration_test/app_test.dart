@@ -100,15 +100,6 @@ void main() {
     fail('package $id never settled');
   }
 
-  /// What the native side made of the tasks, for a failure message worth
-  /// reading.
-  Future<String> outcome(String id) async {
-    final records = await FileDownloader().database.allRecords(group: id);
-    return records
-        .map((r) => '${r.taskId} ${r.status.name} ${r.exception ?? ''}')
-        .join('\n');
-  }
-
   group('the downloader', () {
     late Downloads manager;
 
@@ -143,7 +134,7 @@ void main() {
       await manager.startPackage(EntryPackage(entry.id, entry.text));
       final row = await settled('entry:${entry.id}');
 
-      expect(row.status, PackageStatus.done, reason: await outcome(row.id));
+      expect(row.status, PackageStatus.done, reason: row.error);
       // One video and one thumbnail. The denominator is the plan, it used to
       // count the records and climbed while the queue was still filling.
       expect(row.total, 2);
@@ -189,6 +180,27 @@ void main() {
       await manager.removeDownloads([entry.id]);
     });
 
+    testWidgets('a package goes on while nobody is looking', (_) async {
+      await cacheEntries(db, await searchLetter('Q'));
+      await manager.startPackage(const LetterPackage('Q'));
+      await manager.dispose();
+      await Future<void>.delayed(const Duration(seconds: 10));
+      expect(await db.select(db.assets).get(), isEmpty);
+
+      manager = Downloads(db);
+      downloads = manager;
+      await FileDownloader().resetUpdates();
+      await manager.start();
+      final row = await settled('letter:Q');
+      expect(row.status, PackageStatus.done, reason: row.error);
+      expect(row.done, greaterThan(0));
+      final assets = await db.select(db.assets).get();
+      expect(assets, hasLength(row.done));
+      expect(assets.every((a) => File(a.localPath).existsSync()), isTrue);
+
+      await manager.removeDownloads([for (final a in assets) a.entryId]);
+    });
+
     testWidgets('pausing stops the queue and resuming finishes it', (_) async {
       final entries = await searchLetter('Q');
       await cacheEntries(db, entries);
@@ -219,7 +231,7 @@ void main() {
       final videos = (await db.select(db.assets).get()).where(
         (a) => a.kind == AssetKind.video,
       );
-      expect(videos, isNotEmpty, reason: await outcome(id));
+      expect(videos, isNotEmpty, reason: finished.error);
       for (final asset in videos) {
         expect(File(asset.localPath).existsSync(), isTrue);
       }
