@@ -12,8 +12,8 @@ AppDatabase testDb() {
 
 const sampleVideo = ApiVideo(
   id: 951,
-  videoUrl: 'https://assets.wishlephant.com/signdict/videos/x.mp4',
-  thumbnailUrl: 'https://assets.wishlephant.com/signdict/thumbnails/x.jpg',
+  videoUrl: 'https://cdn.wishlephant.com/signdict/videos/x.mp4',
+  thumbnailUrl: 'https://cdn.wishlephant.com/signdict/thumbnails/x.jpg',
   license: 'by-sa/3.0/de',
   copyright: 'Philipps - dgs.wikisign.org',
   updatedAt: '2017-05-07 10:52:00',

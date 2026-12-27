@@ -24,7 +24,7 @@ void main() {
 
   const video = ApiVideo(
     id: 951,
-    videoUrl: 'https://assets.wishlephant.com/signdict/videos/x.mp4',
+    videoUrl: 'https://cdn.wishlephant.com/signdict/videos/x.mp4',
     // No thumbnail on purpose. On a device the image is really fetched, and a
     // fabricated url would only make the harness report the 403 that the app
     // itself shrugs off.

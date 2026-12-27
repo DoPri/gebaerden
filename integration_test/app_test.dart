@@ -43,7 +43,11 @@ void main() {
 
     expect(entry, isNotNull);
     expect(entry!.videos, isNotNull);
-    expect(entry.currentVideo?.videoUrl, startsWith('http'));
+    // docker/default.conf.template allows this host and no other new one.
+    expect(
+      entry.currentVideo?.videoUrl,
+      startsWith('https://cdn.wishlephant.com/'),
+    );
   });
 
   testWidgets('the picked variant survives a round trip', (_) async {
