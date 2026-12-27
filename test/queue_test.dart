@@ -20,9 +20,7 @@ void main() {
   late AppDatabase db;
   late FakeChannels channels;
 
-  setUpAll(() {
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();

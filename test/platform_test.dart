@@ -1,4 +1,3 @@
-import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -20,10 +19,7 @@ void main() {
   late AppDatabase db;
   late FakeChannels channels;
 
-  setUpAll(() {
-    // Required before accessing FileDownloader singleton.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();

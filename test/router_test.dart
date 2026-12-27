@@ -1,4 +1,3 @@
-import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -24,10 +23,7 @@ void main() {
   late FakeChannels channels;
   late GoRouter router;
 
-  setUpAll(() {
-    // Required because isolate-backed downloader store bypasses mocked channels.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();

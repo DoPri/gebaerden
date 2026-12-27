@@ -1,5 +1,16 @@
 import 'package:background_downloader/background_downloader.dart';
 
+import 'channels.dart';
+
+/// Creates one downloader per file. It subscribes to its connection right
+/// away, so all channels have to answer before that.
+Future<void> fakeDownloader([MemoryStorage? storage]) async {
+  final channels = FakeChannels()..install();
+  FileDownloader(persistentStorage: storage ?? MemoryStorage());
+  await Future<void>.delayed(Duration.zero);
+  channels.remove();
+}
+
 /// In-memory storage because real isolate storage bypasses mocked platform channels.
 class MemoryStorage implements PersistentStorage {
   final _records = <String, TaskRecord>{};

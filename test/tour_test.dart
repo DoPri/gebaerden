@@ -1,4 +1,3 @@
-import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -25,9 +24,7 @@ void main() {
   late AppDatabase db;
   late FakeChannels channels;
 
-  setUpAll(() {
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() async {
     db = testDb();
@@ -67,6 +64,9 @@ void main() {
   Future<void> next(WidgetTester tester, [int times = 1]) async {
     for (var i = 0; i < times; i++) {
       await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+      // Its video step may ask SignDict for an example first.
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
     }
   }
