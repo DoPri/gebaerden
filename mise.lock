@@ -33,7 +33,7 @@ url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/wind
 
 [[tools.gcloud]]
 version = "596.0.2"
-backend = "vfox:jdx/vfox-gcloud"
+backend = "vfox:mise-plugins/vfox-gcloud"
 specifiers = ["latest"]
 
 [tools.gcloud."platforms.linux-arm64"]
@@ -89,7 +89,6 @@ url_api = "https://api.github.com/repos/pre-commit/pre-commit/releases/assets/63
 
 [tools.pre-commit."platforms.linux-x64"]
 checksum = "sha256:393488513aed286d7a5a978a1fe79b2f5a8802927242a2d241ff10c1a8e8c885"
-checksum_source = "mise-versions"
 url = "https://github.com/pre-commit/pre-commit/releases/download/v4.7.0/pre-commit-4.7.0.pyz"
 url_api = "https://api.github.com/repos/pre-commit/pre-commit/releases/assets/637459099"
 
