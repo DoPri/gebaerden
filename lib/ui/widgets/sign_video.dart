@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -43,6 +46,7 @@ class _SignVideoState extends State<SignVideo> {
   VideoPlayerController? _player;
   MediaSource? _poster;
   var _ended = false;
+  var _broken = false;
 
   @override
   void initState() {
@@ -75,17 +79,18 @@ class _SignVideoState extends State<SignVideo> {
       AssetKind.thumbnail,
     );
     if (!mounted || widget.video.id != wanted) return;
-    if (source == null) return _giveUp(wanted, old, poster);
+    final remote = Uri.tryParse(source?.url ?? '');
+    if (source == null || remote == null) return _giveUp(wanted, old, poster);
 
     final next = source.isFile
         ? localVideo(source.path!)
-        : VideoPlayerController.networkUrl(Uri.parse(source.url!));
+        : VideoPlayerController.networkUrl(remote);
 
     try {
       await next.initialize();
     } on Object {
-      // Prevent corrupt files or unreachable URLs from crashing screen.
-      await next.dispose();
+      // Corrupt files and dead addresses end here. Cleanup must not delay a note.
+      unawaited(next.dispose());
       return _giveUp(wanted, old, poster);
     }
 
@@ -99,14 +104,21 @@ class _SignVideoState extends State<SignVideo> {
     await next.setPlaybackSpeed(settings.speed);
     await next.setVolume(0);
     await next.play();
+    // This screen may be gone by now, and nobody else would stop its player.
+    if (!mounted || widget.video.id != wanted) {
+      await next.dispose();
+      return;
+    }
     next.addListener(_onTick);
 
+    final shown = _player;
     setState(() {
       _player = next;
       _poster = poster;
       _ended = false;
+      _broken = false;
     });
-    await old?.dispose();
+    await shown?.dispose();
   }
 
   // Dispose old player to avoid showing stale media across words.
@@ -119,6 +131,7 @@ class _SignVideoState extends State<SignVideo> {
     setState(() {
       _player = null;
       _poster = poster;
+      _broken = true;
     });
     await old?.dispose();
   }
@@ -163,7 +176,7 @@ class _SignVideoState extends State<SignVideo> {
                   : double.infinity,
             ),
             child: Semantics(
-              label: 'Gebärde für ${widget.label}',
+              label: widget.label,
               child: AspectRatio(
                 aspectRatio: player?.value.aspectRatio ?? 16 / 9,
                 child: ColoredBox(
@@ -178,6 +191,15 @@ class _SignVideoState extends State<SignVideo> {
               ),
             ),
           ),
+          if (_broken)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Text(
+                'Das Video lässt sich gerade nicht abspielen. '
+                'Bitte überprüfe deine Verbindung.',
+                style: TextStyle(fontSize: 13, color: context.colors.danger),
+              ),
+            ),
           if (widget.controls)
             if (player == null)
               const _Controls(player: null, onStep: null)
@@ -205,11 +227,13 @@ class _Poster extends StatelessWidget {
       MediaSource(isFile: true, :final path?) => Image(
         image: localImage(path),
         fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       ),
       MediaSource(:final url?) => Image.network(
         url,
         fit: BoxFit.contain,
         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       ),
       _ => const SizedBox.shrink(),
     };
@@ -234,56 +258,67 @@ class _Controls extends StatelessWidget {
         color: c.surface,
         border: Border(bottom: BorderSide(color: c.border)),
       ),
-      child: Row(
+      // Two groups, so a narrow screen breaks between them.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
         children: [
-          _Round(
-            icon: Icons.skip_previous_outlined,
-            label: 'Ein Bild zurück',
-            onTap: player == null ? null : () => onStep!(-_step),
-          ),
-          _Round(
-            icon: playing ? Icons.pause : Icons.play_arrow,
-            label: playing ? 'Pause' : 'Abspielen',
-            onTap: player == null
-                ? null
-                : () => playing ? player!.pause() : player!.play(),
-          ),
-          _Round(
-            icon: Icons.skip_next_outlined,
-            label: 'Ein Bild vor',
-            onTap: player == null ? null : () => onStep!(_step),
-          ),
-          _Round(
-            icon: Icons.fullscreen,
-            label: 'Vollbild',
-            onTap: player == null
-                ? null
-                : () => Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FullscreenVideo(
-                        player: player!,
-                        mirror: settings.mirror,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Round(
+                icon: Icons.skip_previous_outlined,
+                label: 'Ein Bild zurück',
+                onTap: player == null ? null : () => onStep!(-_step),
+              ),
+              _Round(
+                icon: playing ? Icons.pause : Icons.play_arrow,
+                label: playing ? 'Pause' : 'Abspielen',
+                onTap: player == null
+                    ? null
+                    : () => playing ? player!.pause() : player!.play(),
+              ),
+              _Round(
+                icon: Icons.skip_next_outlined,
+                label: 'Ein Bild vor',
+                onTap: player == null ? null : () => onStep!(_step),
+              ),
+              _Round(
+                icon: Icons.fullscreen,
+                label: 'Vollbild',
+                onTap: player == null
+                    ? null
+                    : () => Navigator.of(context, rootNavigator: true).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => FullscreenVideo(
+                            player: player!,
+                            mirror: settings.mirror,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+              ),
+            ],
           ),
-          const Spacer(),
-          _Round(
-            icon: Icons.flip,
-            label: 'Spiegeln',
-            active: settings.mirror,
-            onTap: () => settings.set('mirror', !settings.mirror),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Round(
+                icon: Icons.flip,
+                label: 'Spiegeln',
+                active: settings.mirror,
+                onTap: () => settings.set('mirror', !settings.mirror),
+              ),
+              _Round(
+                icon: Icons.repeat,
+                label: 'Endlosschleife',
+                active: settings.loop,
+                onTap: () async {
+                  await settings.set('loop', !settings.loop);
+                  await player?.setLooping(settings.loop);
+                },
+              ),
+              _Speed(player: player),
+            ],
           ),
-          _Round(
-            icon: Icons.repeat,
-            label: 'Endlosschleife',
-            active: settings.loop,
-            onTap: () async {
-              await settings.set('loop', !settings.loop);
-              await player?.setLooping(settings.loop);
-            },
-          ),
-          _Speed(player: player),
         ],
       ),
     );
@@ -310,7 +345,6 @@ class _Round extends StatelessWidget {
       icon: Icon(icon, size: 19),
       color: active ? c.accent : c.fgMuted,
       tooltip: label,
-      visualDensity: VisualDensity.compact,
       onPressed: onTap,
     );
   }
@@ -338,13 +372,17 @@ class _Speed extends StatelessWidget {
         for (final speed in _speeds)
           PopupMenuItem(value: speed, child: Text(_label(speed))),
       ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Text(
-          _label(settings.speed),
-          style: TextStyle(
-            fontSize: 13,
-            color: settings.speed == 1.0 ? c.fgMuted : c.accent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: minTap, minHeight: minTap),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            _label(settings.speed),
+            style: TextStyle(
+              fontSize: 13,
+              color: settings.speed == 1.0 ? c.fgMuted : c.accent,
+            ),
           ),
         ),
       ),
@@ -365,15 +403,20 @@ class _Credits extends StatelessWidget {
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(video.source, style: small),
-          if (license != null)
-            LinkText(label: 'Lizenz: ${license!.label}', url: license!.url),
-          if (video.originalHref != null)
-            LinkText(label: 'Originalquelle', url: video.originalHref!),
+          Wrap(
+            spacing: 16,
+            children: [
+              if (license != null)
+                LinkText(label: 'Lizenz: ${license!.label}', url: license!.url),
+              if (video.originalHref != null)
+                LinkText(label: 'Originalquelle', url: video.originalHref!),
+            ],
+          ),
         ],
       ),
     );
@@ -393,24 +436,31 @@ class FullscreenVideo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Center(
-            child: AspectRatio(
-              aspectRatio: player.value.aspectRatio,
-              child: Transform.flip(flipX: mirror, child: VideoPlayer(player)),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Black in either theme, so system icons have to be light.
+      value: systemOverlay(Brightness.dark),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Center(
+              child: AspectRatio(
+                aspectRatio: player.value.aspectRatio,
+                child: Transform.flip(
+                  flipX: mirror,
+                  child: VideoPlayer(player),
+                ),
+              ),
             ),
-          ),
-          SafeArea(
-            child: IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              tooltip: 'Vollbild verlassen',
-              onPressed: () => Navigator.of(context).pop(),
+            SafeArea(
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                tooltip: 'Vollbild verlassen',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

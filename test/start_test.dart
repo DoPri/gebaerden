@@ -121,6 +121,10 @@ void main() {
       await settle(tester);
 
       expect(find.text('Zufällig'), findsOneWidget);
+      expect(
+        find.textContaining('Es konnte keine Gebärde geladen werden.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a page without videos leaves the screen alone', (

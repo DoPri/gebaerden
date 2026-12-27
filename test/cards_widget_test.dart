@@ -145,6 +145,35 @@ void main() {
       expect(shown, hasLength(4));
     });
 
+    testWidgets('a second word with equal spelling is not offered', (
+      tester,
+    ) async {
+      final twins = [
+        for (var id = 50; id < 54; id++)
+          sampleEntry(id: id, text: 'Haus', currentVideo: sampleVideo),
+      ];
+      final p = props();
+      final rows = await cacheEntries(db, twins);
+      await tester.pumpWidget(
+        await harness(
+          db,
+          ChoiceCard(
+            CardProps(
+              db: p.db,
+              entry: p.entry,
+              card: p.card,
+              video: p.video,
+              pool: [...rows, ...p.pool],
+              onAnswer: p.onAnswer,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Haus'), findsOneWidget);
+    });
+
     testWidgets('a right answer counts as good', (tester) async {
       await tester.pumpWidget(await harness(db, ChoiceCard(props())));
       await tester.pumpAndSettle();

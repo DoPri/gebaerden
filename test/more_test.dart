@@ -198,7 +198,7 @@ void main() {
 
       await open(tester, find.text('Gebärden herunterladen'));
 
-      expect(find.text('1 Gebärde, 2.0 MB'), findsOneWidget);
+      expect(find.text('1 Gebärde, 2,0 MB'), findsOneWidget);
       await drain(tester);
     });
   });
@@ -217,6 +217,43 @@ void main() {
       await settle(tester);
 
       expect(find.widgetWithText(EntryRow, 'Baum'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('is sorted in German order', (tester) async {
+      stubApi({
+        'search': [
+          for (final (id, word) in [(1, 'Bus'), (2, 'Bär'), (3, 'Baum')])
+            {'id': id, 'text': word, 'currentVideo': sampleVideo.toJson()},
+        ],
+      });
+
+      await tester.pumpWidget(
+        await harness(db, LetterScreen(db: db, letter: 'B')),
+      );
+      await settle(tester);
+
+      expect(
+        tester
+            .widgetList<EntryRow>(find.byType(EntryRow))
+            .map((row) => row.entry.word),
+        ['Bär', 'Baum', 'Bus'],
+      );
+      await drain(tester);
+    });
+
+    testWidgets('without a connection it says so', (tester) async {
+      stubApiFailure();
+      await tester.pumpWidget(
+        await harness(db, LetterScreen(db: db, letter: 'B')),
+      );
+      await settle(tester);
+
+      expect(find.text('Nichts gefunden.'), findsNothing);
+      expect(
+        find.textContaining('Bitte überprüfe deine Verbindung.'),
+        findsOneWidget,
+      );
       await drain(tester);
     });
 

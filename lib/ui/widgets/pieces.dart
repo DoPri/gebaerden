@@ -11,17 +11,22 @@ class Tappable extends StatelessWidget {
     required this.child,
     this.onTap,
     this.semanticLabel,
+    this.selected,
     super.key,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final String? semanticLabel;
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      // Its own node, or a button runs together with text around it.
+      container: onTap != null,
       label: semanticLabel,
+      selected: selected,
       button: onTap != null,
       child: InkWell(
         onTap: onTap,
@@ -91,11 +96,14 @@ class AppButton extends StatelessWidget {
                   Icon(icon, size: 17, color: filled ? c.accentFg : tint),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: filled ? c.accentFg : tint,
-                    fontSize: 15,
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: filled ? c.accentFg : tint,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ],
@@ -130,28 +138,26 @@ class ChoiceRow<T> extends StatelessWidget {
         children: [
           for (final (option, text) in options) ...[
             Expanded(
-              child: Semantics(
-                selected: option == value,
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Tappable(
-                    onTap: () => onChanged(option),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: minTap),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: option == value ? c.accent : c.border,
-                        ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(4),
+                child: Tappable(
+                  selected: option == value,
+                  onTap: () => onChanged(option),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: minTap),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: option == value ? c.accent : c.border,
                       ),
-                      child: Text(
-                        text,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: option == value ? c.accent : c.fgMuted,
-                        ),
+                    ),
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: option == value ? c.accent : c.fgMuted,
                       ),
                     ),
                   ),
@@ -215,15 +221,20 @@ class LinkText extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tappable(
       onTap: () => launchExternal(url),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            color: context.colors.fgMuted,
-            decoration: TextDecoration.underline,
-            decorationColor: context.colors.fgMuted,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: minTap, minHeight: minTap),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: context.colors.fgMuted,
+              decoration: TextDecoration.underline,
+              decorationColor: context.colors.fgMuted,
+            ),
           ),
         ),
       ),
@@ -231,8 +242,11 @@ class LinkText extends StatelessWidget {
   }
 }
 
+/// Some addresses come from SignDict, so only web pages are opened.
 Future<void> launchExternal(String url) async {
-  await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.isScheme('https') && !uri.isScheme('http')) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
 class WordChip extends StatelessWidget {
@@ -276,7 +290,7 @@ class WordChip extends StatelessWidget {
   }
 }
 
-class NumberField extends StatelessWidget {
+class NumberField extends StatefulWidget {
   const NumberField({
     required this.label,
     required this.value,
@@ -289,20 +303,48 @@ class NumberField extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
+  State<NumberField> createState() => _NumberFieldState();
+}
+
+class _NumberFieldState extends State<NumberField> {
+  late final _text = TextEditingController(text: '${widget.value}');
+
+  @override
+  void didUpdateWidget(NumberField old) {
+    super.didUpdateWidget(old);
+    // Only a change from outside. Typing already shows its own value.
+    if (widget.value == old.value) return;
+    if (widget.value != int.tryParse(_text.text)) {
+      _text.text = '${widget.value}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 14)),
+        ExcludeSemantics(
+          child: Text(widget.label, style: const TextStyle(fontSize: 14)),
+        ),
         const SizedBox(height: 4),
-        TextFormField(
-          initialValue: '$value',
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(isDense: true),
-          onChanged: (raw) {
-            final parsed = int.tryParse(raw);
-            if (parsed != null && parsed >= 0) onChanged(parsed);
-          },
+        Semantics(
+          label: widget.label,
+          child: TextFormField(
+            controller: _text,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(isDense: true),
+            onChanged: (raw) {
+              final parsed = int.tryParse(raw);
+              if (parsed != null && parsed >= 0) widget.onChanged(parsed);
+            },
+          ),
         ),
       ],
     );

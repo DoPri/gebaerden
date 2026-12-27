@@ -18,6 +18,11 @@ import 'channels.dart';
 import 'harness.dart';
 import 'support.dart';
 
+// Clips always sit inside something that scrolls.
+Widget _clip(AppDatabase db) => SingleChildScrollView(
+  child: SignVideo(db: db, video: sampleVideo, label: 'Haus'),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -40,9 +45,7 @@ void main() {
       await settings.load();
       expect(settings.mirror, isFalse);
 
-      await tester.pumpWidget(
-        await harness(db, SignVideo(db: db, video: sampleVideo, label: 'Haus')),
-      );
+      await tester.pumpWidget(await harness(db, _clip(db)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Spiegeln'));
@@ -60,9 +63,7 @@ void main() {
     });
 
     testWidgets('the speed menu writes the pick through', (tester) async {
-      await tester.pumpWidget(
-        await harness(db, SignVideo(db: db, video: sampleVideo, label: 'Haus')),
-      );
+      await tester.pumpWidget(await harness(db, _clip(db)));
       await tester.pumpAndSettle();
 
       expect(find.text('1x'), findsOneWidget);
@@ -79,9 +80,7 @@ void main() {
     });
 
     testWidgets('names the source and links the license', (tester) async {
-      await tester.pumpWidget(
-        await harness(db, SignVideo(db: db, video: sampleVideo, label: 'Haus')),
-      );
+      await tester.pumpWidget(await harness(db, _clip(db)));
       await tester.pumpAndSettle();
 
       expect(find.text('Wikisign DGS'), findsOneWidget);
@@ -91,9 +90,7 @@ void main() {
 
     testWidgets('stepping and playing are offered but stay inert without a '
         'player', (tester) async {
-      await tester.pumpWidget(
-        await harness(db, SignVideo(db: db, video: sampleVideo, label: 'Haus')),
-      );
+      await tester.pumpWidget(await harness(db, _clip(db)));
       await tester.pumpAndSettle();
 
       for (final label in ['Ein Bild zurück', 'Ein Bild vor', 'Abspielen']) {
@@ -159,9 +156,7 @@ void main() {
           );
 
       // Corrupt or dummy video file should not crash player widget.
-      await tester.pumpWidget(
-        await harness(db, SignVideo(db: db, video: sampleVideo, label: 'Haus')),
-      );
+      await tester.pumpWidget(await harness(db, _clip(db)));
       await settle(tester);
 
       expect(find.text('Wikisign DGS'), findsOneWidget);
@@ -198,6 +193,8 @@ void main() {
 
       await tester.tap(find.text('Buchstabieren'));
       await settle(tester);
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await settle(tester);
 
       expect(find.textContaining('Buchstabe 1 von'), findsOneWidget);
       expect(find.text('Welches Wort war das?'), findsOneWidget);
@@ -212,6 +209,8 @@ void main() {
       );
       await settle(tester);
       await tester.tap(find.text('Buchstabieren'));
+      await settle(tester);
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
       await settle(tester);
 
       await tester.enterText(find.byType(TextField), 'quatsch');
@@ -325,7 +324,7 @@ void main() {
       await tester.pumpWidget(await harness(db, OfflineScreen(db: db)));
       await tester.pumpAndSettle();
 
-      expect(find.text('2.0 MB'), findsOneWidget);
+      expect(find.text('2,0 MB'), findsOneWidget);
       expect(find.text('Leeren'), findsOneWidget);
       await drain(tester);
     });

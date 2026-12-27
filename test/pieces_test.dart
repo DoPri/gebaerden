@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/api/queries.dart';
@@ -30,10 +29,7 @@ void main() {
   late FakeChannels channels;
   late Directory tmp;
 
-  setUpAll(() {
-    // Required before accessing FileDownloader singleton.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();
@@ -300,6 +296,21 @@ void main() {
       expect(file.existsSync(), isFalse);
       await drain(tester);
     });
+  });
+
+  test('only web pages are opened', () async {
+    for (final url in [
+      'intent://scan/#Intent;scheme=zxing;end',
+      'javascript:alert(1)',
+      'tel:110',
+      '::kaputt::',
+    ]) {
+      await launchExternal(url);
+    }
+    expect(
+      channels.calls,
+      isNot(contains('plugins.flutter.io/url_launcher.launch')),
+    );
   });
 }
 

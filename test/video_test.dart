@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/repo.dart';
@@ -72,12 +74,53 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
   });
 
+  testWidgets('leaving while a clip starts frees its player', (tester) async {
+    player.starting = Completer<void>();
+    await open(tester);
+    expect(player.calls, contains('play'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    player.starting!.complete();
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+
+    expect(tester.takeException(), isNull);
+    expect(player.calls.last, 'dispose');
+  });
+
+  testWidgets('a clip that cannot be played says so', (tester) async {
+    player.broken = true;
+    await open(tester);
+    await settle(tester);
+
+    expect(
+      find.textContaining('Das Video lässt sich gerade nicht abspielen.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('full screen keeps system icons light', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Vollbild'));
+    await tester.pumpAndSettle();
+
+    final style = tester
+        .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        )
+        .last
+        .value;
+    expect(style.statusBarIconBrightness, Brightness.light);
+  });
+
   testWidgets('a clip that arrives after the word changed is dropped', (
     tester,
   ) async {
     const next = ApiVideo(
       id: 952,
-      videoUrl: 'https://assets.wishlephant.com/signdict/videos/y.mp4',
+      videoUrl: 'https://cdn.wishlephant.com/signdict/videos/y.mp4',
     );
     player.hold = true;
     await open(tester);

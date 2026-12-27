@@ -202,7 +202,7 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('a missing file is simply ignored', (tester) async {
+    testWidgets('a file that cannot be read says so', (tester) async {
       late BuildContext ctx;
       await tester.pumpWidget(
         await harness(
@@ -217,10 +217,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await openSharedPath(ctx, db, '${tmp.path}/gibt-es-nicht.dgsliste');
+      await tester.runAsync(
+        () => openSharedPath(ctx, db, '${tmp.path}/gibt-es-nicht.dgsliste'),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        find.text('Die Datei konnte nicht gelesen werden.'),
+        findsOneWidget,
+      );
       await drain(tester);
     });
 

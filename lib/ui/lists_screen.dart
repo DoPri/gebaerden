@@ -8,9 +8,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../db/database.dart';
 import '../db/lists.dart';
+import '../db/reminders.dart';
 import '../db/repo.dart';
 import '../platform/files.dart';
 import '../platform/local.dart';
+import '../platform/notify.dart';
+import '../settings.dart';
 import '../theme.dart';
 import '../topics.dart';
 import '../transfer/list_file.dart';
@@ -102,7 +105,15 @@ class _ListsScreenState extends State<ListsScreen> {
       ],
     );
     if (file == null) return;
-    final text = await readText(file);
+    final String text;
+    try {
+      text = await readText(file);
+    } on Exception {
+      if (mounted) {
+        await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+      }
+      return;
+    }
     if (!mounted) return;
     await receiveListFile(context, widget.db, text);
     await _load();
@@ -280,8 +291,15 @@ Future<void> openSharedPath(
   AppDatabase db,
   String path,
 ) async {
-  if (!localExists(path)) return;
-  final text = await readText(XFile(path));
+  final String text;
+  try {
+    text = await readText(XFile(path));
+  } on Exception {
+    if (context.mounted) {
+      await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+    }
+    return;
+  }
   if (!context.mounted) return;
   await receiveListFile(context, db, text);
 }
@@ -356,8 +374,11 @@ class _ListScreenState extends State<ListScreen> {
       'Liste löschen',
       'Die Wörter selbst bleiben im Wörterbuch erhalten.',
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final directions = SettingsScope.of(context).directions;
     await deleteList(widget.db, widget.id);
+    // Alarms of a deleted list would keep firing otherwise.
+    await syncReminders(widget.db, directions);
     if (mounted) context.pop();
   }
 
@@ -419,65 +440,68 @@ class _ListScreenState extends State<ListScreen> {
           child: Container(height: 1, color: c.border),
         ),
       ),
-      // Reminders are scoped to the list itself, independent of entry count.
       body: insetSides(
-        Column(
-          children: [
-            if (_entries.any((e) => e.hasVideo)) ...[
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppButton(
-                    label: 'Diese Liste lernen',
-                    icon: Icons.school_outlined,
-                    filled: true,
-                    // Use go() to switch tab branch instead of pushing onto current stack.
-                    onPressed: () => context.go('/lernen?liste=${widget.id}'),
-                  ),
-                ),
-              ),
-              const HairLine(),
-            ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SectionLabel('Erinnerungen'),
-                  const SizedBox(height: 8),
-                  ReminderPanel(db: widget.db, listId: widget.id),
-                ],
-              ),
-            ),
-            const HairLine(),
-            if (_entries.isEmpty)
-              const Expanded(
-                child: Note(
-                  'Noch keine Wörter. Öffne eine Gebärde im Wörterbuch und '
-                  'füge sie zu einer Liste hinzu.',
-                ),
-              )
-            else
-              Expanded(
-                child: EntryListView(
-                  db: widget.db,
-                  entries: _entries,
-                  onOpen: (entry) => context.push('/eintrag/${entry.id}'),
-                  trailing: (entry) => IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    color: c.fgMuted,
-                    tooltip: '${entry.word} aus der Liste entfernen',
-                    onPressed: () async {
-                      await removeFromList(widget.db, widget.id, [entry.id]);
-                      await _load();
-                    },
-                  ),
-                ),
-              ),
-          ],
+        EntryListView(
+          db: widget.db,
+          entries: _entries,
+          header: _header(),
+          onOpen: (entry) => context.push('/eintrag/${entry.id}'),
+          trailing: (entry) => IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            color: c.fgMuted,
+            tooltip: '${entry.word} aus der Liste entfernen',
+            onPressed: () async {
+              await removeFromList(widget.db, widget.id, [entry.id]);
+              await _load();
+            },
+          ),
         ),
       ),
+    );
+  }
+
+  // Scrolls with its words, on its side a phone has no room for both.
+  Widget _header() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_entries.any((e) => e.hasVideo)) ...[
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: AppButton(
+                label: 'Diese Liste lernen',
+                icon: Icons.school_outlined,
+                filled: true,
+                // Use go() to switch tab branch instead of pushing onto current stack.
+                onPressed: () => context.go('/lernen?liste=${widget.id}'),
+              ),
+            ),
+          ),
+          const HairLine(),
+        ],
+        // Reminders belong to a list itself, however many words it has.
+        if (remindersAvailable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionLabel('Erinnerungen'),
+                const SizedBox(height: 8),
+                ReminderPanel(db: widget.db, listId: widget.id),
+              ],
+            ),
+          ),
+        if (_entries.isEmpty) ...[
+          const HairLine(),
+          const Note(
+            'Noch keine Wörter. Öffne eine Gebärde im Wörterbuch und '
+            'füge sie zu einer Liste hinzu.',
+          ),
+        ],
+      ],
     );
   }
 }

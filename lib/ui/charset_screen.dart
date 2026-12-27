@@ -39,6 +39,8 @@ class _CharsetScreenState extends State<CharsetScreen> {
 
   bool get _isAlphabet => widget.charset == Charset.alphabet;
 
+  String get _subject => _isAlphabet ? 'das Fingeralphabet' : 'die Zahlen';
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +69,9 @@ class _CharsetScreenState extends State<CharsetScreen> {
     } on Exception {
       if (mounted) {
         setState(() {
-          _error = 'Die Gebärden für das Fingeralphabet konnten nicht geladen werden.';
+          _error =
+              'Die Gebärden für $_subject konnten nicht geladen werden. '
+              'Bitte überprüfe deine Verbindung.';
           _busy = false;
         });
       }
@@ -130,8 +134,8 @@ class _CharsetScreenState extends State<CharsetScreen> {
       body: insetSides(switch (true) {
         _ when _busy => const Note('Lädt…'),
         _ when _error != null => Note(_error!, problem: true),
-        _ when _set.isEmpty => const Note(
-          'Es wurden keine Gebärden für das Fingeralphabet gefunden.',
+        _ when _set.isEmpty => Note(
+          'Es wurden keine Gebärden für $_subject gefunden.',
         ),
         _ => Column(
           children: [
@@ -299,9 +303,11 @@ class _CharsetScreenState extends State<CharsetScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                AppButton(
-                  label: 'Nochmal zeigen',
-                  onPressed: () => setState(() => _step = 0),
+                Expanded(
+                  child: AppButton(
+                    label: 'Nochmal zeigen',
+                    onPressed: () => setState(() => _step = 0),
+                  ),
                 ),
               ],
             ),

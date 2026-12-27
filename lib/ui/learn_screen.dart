@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/services.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,7 @@ import '../settings.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'cards.dart';
+import 'live.dart';
 import 'tour.dart';
 import 'widgets/pieces.dart';
 
@@ -50,7 +52,8 @@ class LearnScreen extends StatefulWidget {
   State<LearnScreen> createState() => _LearnScreenState();
 }
 
-class _LearnScreenState extends State<LearnScreen> {
+class _LearnScreenState extends State<LearnScreen>
+    with LiveReload<LearnScreen> {
   List<StoredCard> _queue = [];
   Map<int, CachedEntry> _entries = {};
   Map<int, ApiVideo> _videos = {};
@@ -67,31 +70,26 @@ class _LearnScreenState extends State<LearnScreen> {
 
   var _loaded = false;
 
-  StreamSubscription<int>? _writes;
-  Timer? _settle;
+  @override
+  AppDatabase get db => widget.db;
 
   @override
-  void initState() {
-    super.initState();
-    allLists(widget.db).then((lists) {
-      if (mounted) setState(() => _lists = lists);
-    });
+  TableUpdateQuery get watched => TableUpdateQuery.onAllTables([
+    db.entries,
+    db.cards,
+    db.lists,
+    db.listItems,
+  ]);
 
-    // Update deck preview when initial dictionary finishes importing in background.
-    _writes = entryWrites.listen((_) {
-      // Debounce deck rebuilds across dictionary import batches.
-      _settle?.cancel();
-      _settle = Timer(const Duration(milliseconds: 400), () {
-        if (mounted && !_running) _preview();
-      });
-    });
+  @override
+  void reload() {
+    unawaited(_loadLists());
+    if (!_running) unawaited(_preview());
   }
 
-  @override
-  void dispose() {
-    _settle?.cancel();
-    unawaited(_writes?.cancel());
-    super.dispose();
+  Future<void> _loadLists() async {
+    final lists = await allLists(widget.db);
+    if (mounted) setState(() => _lists = lists);
   }
 
   @override
@@ -107,7 +105,7 @@ class _LearnScreenState extends State<LearnScreen> {
     // Initial preview requires SettingsScope from context.
     if (_loaded) return;
     _loaded = true;
-    _preview();
+    reload();
   }
 
   Future<List<int>?> _scope() async =>
@@ -131,16 +129,14 @@ class _LearnScreenState extends State<LearnScreen> {
       newPerDay: newPerDay,
       reviewPerDay: reviewPerDay,
     );
-    final lists = await allLists(widget.db);
-    if (mounted) setState(() => _lists = lists);
+    await _loadLists();
   }
 
   Future<void> _clearLimits() async {
     final id = widget.listId;
     if (id == null) return;
     await clearListLimits(widget.db, id);
-    final lists = await allLists(widget.db);
-    if (mounted) setState(() => _lists = lists);
+    await _loadLists();
   }
 
   Future<void> _preview() async {
@@ -384,7 +380,7 @@ class _LearnScreenState extends State<LearnScreen> {
             children: [
               Expanded(
                 child: NumberField(
-                  key: ValueKey('neu-${_list!.id}-${_list!.newPerDay}'),
+                  key: ValueKey('neu-${_list!.id}'),
                   label: 'Neue Karten',
                   value: _newPerDay(settings),
                   onChanged: (v) => _setLimits(newPerDay: v),
@@ -393,7 +389,7 @@ class _LearnScreenState extends State<LearnScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: NumberField(
-                  key: ValueKey('wdh-${_list!.id}-${_list!.reviewPerDay}'),
+                  key: ValueKey('wdh-${_list!.id}'),
                   label: 'Wiederholungen',
                   value: _reviewPerDay(settings),
                   onChanged: (v) => _setLimits(reviewPerDay: v),
@@ -542,21 +538,23 @@ class _Link extends StatelessWidget {
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(small ? 999 : 4),
       child: Tappable(
+        selected: replace ? selected : null,
         onTap: () => replace ? context.go(to) : context.push(to),
         child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: small ? 12 : 16,
-            vertical: small ? 7 : 13,
-          ),
-          // Non-null alignment forces Container to expand full width.
-          alignment: small ? null : Alignment.center,
+          constraints: const BoxConstraints(minHeight: minTap),
+          padding: EdgeInsets.symmetric(horizontal: small ? 12 : 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(small ? 999 : 4),
             border: Border.all(color: selected ? c.accent : c.border),
           ),
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 14, color: selected ? c.accent : null),
+          child: Center(
+            // Without a factor a chip would fill its row.
+            widthFactor: small ? 1 : null,
+            heightFactor: 1,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 14, color: selected ? c.accent : null),
+            ),
           ),
         ),
       ),

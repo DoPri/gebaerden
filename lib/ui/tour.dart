@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -141,7 +142,7 @@ const tourSteps = <TourStep>[
     body:
         'Sammle Wörter in eigenen Listen und lerne jede Liste für sich. '
         'Einstiegsthemen bieten dir fertige Listen, geteilte Listen öffnest du als '
-        'Datei. Für jede Liste kannst du individuelle Erinnerungen einstellen.',
+        'Datei.${kIsWeb ? '' : ' Für jede Liste kannst du individuelle Erinnerungen einstellen.'}',
   ),
   if (downloadsAvailable)
     TourStep(
@@ -373,9 +374,14 @@ class _TourState extends State<Tour> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            step.body,
-            style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
+          // Large type on a small screen needs more room than there is.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Text(
+                step.body,
+                style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           Row(

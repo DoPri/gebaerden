@@ -82,7 +82,7 @@ class _SelfRatedCardState extends State<SelfRatedCard> {
                   SignVideo(
                     db: p.db,
                     video: p.video!,
-                    label: 'gesuchte Gebärde',
+                    label: 'Gesuchte Gebärde',
                     compact: true,
                     controls: false,
                   ),
@@ -96,7 +96,7 @@ class _SelfRatedCardState extends State<SelfRatedCard> {
                   SignVideo(
                     db: p.db,
                     video: p.video!,
-                    label: p.entry.word,
+                    label: 'Gebärde für ${p.entry.word}',
                     compact: true,
                     controls: false,
                   ),
@@ -169,8 +169,11 @@ class _ChoiceCardState extends State<ChoiceCard> {
 
   void _draw() {
     final p = widget.props;
-    final others = shuffled(p.pool.where((e) => e.id != p.entry.id)).take(3);
-    _options = shuffled([p.entry, ...others]);
+    // Several entries can share a spelling, and only one of them would be right.
+    final others = {
+      for (final e in shuffled(p.pool)) normalizeAnswer(e.word): e,
+    }..remove(normalizeAnswer(p.entry.word));
+    _options = shuffled([p.entry, ...others.values.take(3)]);
   }
 
   void _answer(CachedEntry option) {
@@ -196,7 +199,7 @@ class _ChoiceCardState extends State<ChoiceCard> {
           SignVideo(
             db: p.db,
             video: p.video!,
-            label: 'gesuchte Gebärde',
+            label: 'Gesuchte Gebärde',
             compact: true,
             controls: false,
           ),
@@ -290,7 +293,7 @@ class _TypingCardState extends State<TypingCard> {
           SignVideo(
             db: p.db,
             video: p.video!,
-            label: 'gesuchte Gebärde',
+            label: 'Gesuchte Gebärde',
             compact: true,
             controls: false,
           ),

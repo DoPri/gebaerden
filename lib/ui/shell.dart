@@ -102,30 +102,28 @@ class _Tabs extends StatelessWidget {
             children: [
               for (final (i, tab) in tabs.indexed)
                 Expanded(
-                  child: Semantics(
+                  child: Tappable(
                     selected: i == index,
-                    child: Tappable(
-                      onTap: () => onSelect(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              tab.icon,
-                              size: 21,
+                    onTap: () => onSelect(i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            tab.icon,
+                            size: 21,
+                            color: i == index ? c.accent : c.fgMuted,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            tab.label,
+                            style: TextStyle(
+                              fontSize: 11,
                               color: i == index ? c.accent : c.fgMuted,
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tab.label,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: i == index ? c.accent : c.fgMuted,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

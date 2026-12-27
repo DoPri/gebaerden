@@ -1,8 +1,10 @@
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:material_ui/material_ui.dart';
 
 import '../../db/database.dart';
 import '../../srs/stats.dart';
 import '../../theme.dart';
+import '../live.dart';
 import 'pieces.dart';
 
 const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -16,15 +18,26 @@ class StatsPanel extends StatefulWidget {
   State<StatsPanel> createState() => _StatsPanelState();
 }
 
-class _StatsPanelState extends State<StatsPanel> {
+class _StatsPanelState extends State<StatsPanel> with LiveReload<StatsPanel> {
   Stats? _stats;
+
+  @override
+  AppDatabase get db => widget.db;
+
+  @override
+  TableUpdateQuery get watched =>
+      TableUpdateQuery.onAllTables([db.reviews, db.cards]);
 
   @override
   void initState() {
     super.initState();
-    collectStats(widget.db).then((stats) {
-      if (mounted) setState(() => _stats = stats);
-    });
+    reload();
+  }
+
+  @override
+  Future<void> reload() async {
+    final stats = await collectStats(db);
+    if (mounted) setState(() => _stats = stats);
   }
 
   @override
@@ -35,14 +48,15 @@ class _StatsPanelState extends State<StatsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 32,
+          runSpacing: 12,
           children: [
             _Figure(
               label: 'Aktueller Streak',
               value: '${stats.streak}',
               unit: '',
             ),
-            const SizedBox(width: 32),
             _Figure(
               label: 'Gelernt',
               value: '${stats.retained}',
@@ -77,6 +91,7 @@ class _Figure extends StatelessWidget {
       children: [
         SectionLabel(label),
         Row(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [

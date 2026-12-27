@@ -1,3 +1,5 @@
+import 'text.dart';
+
 /// Parses upstream date format ("YYYY-MM-DD HH:MM:SS").
 DateTime? parseApiDate(String? value) {
   if (value == null || value.isEmpty) return null;
@@ -32,20 +34,25 @@ String? relativeTime(String? value, [DateTime? now]) {
   return 'gerade eben';
 }
 
+String _amount(double value, String one, String many) {
+  final text = value.toStringAsFixed(1).replaceAll('.', ',');
+  final whole = text.endsWith(',0') ? text.substring(0, text.length - 2) : text;
+  return '$whole ${whole == '1' ? one : many}';
+}
+
 String humanInterval(DateTime due, DateTime now) {
   final minutes = due.difference(now).inMinutes;
-  if (minutes < 60) return '${minutes < 1 ? 1 : minutes} min';
+  if (minutes < 60) return '${minutes < 1 ? 1 : minutes} Min.';
 
   final hours = (minutes / 60).round();
-  if (hours < 24) return '$hours h';
+  if (hours < 24) return '$hours Std.';
 
   final days = (hours / 24).round();
-  if (days < 30) return '$days d';
+  if (days < 30) return count(days, 'Tag', 'Tage');
 
   final months = days / 30.4;
+  if (months < 3) return _amount(months, 'Monat', 'Monate');
   // Threshold avoids displaying 12 months instead of 1 year.
-  if (months < 11.5) {
-    return '${months.toStringAsFixed(months < 3 ? 1 : 0)} mo';
-  }
-  return '${(days / 365).toStringAsFixed(1)} a';
+  if (months < 11.5) return '${months.round()} Monate';
+  return _amount(days / 365, 'Jahr', 'Jahre');
 }

@@ -50,6 +50,8 @@ void main() {
       expect(find.text('GebLex'), findsOneWidget);
       expect(find.textContaining('CC BY-NC-SA 4.0'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('GebLex'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('GebLex'));
       expect(picked, 1);
     });
@@ -152,6 +154,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('GebLex'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('GebLex'));
       await settle(tester);
 

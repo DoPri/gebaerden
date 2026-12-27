@@ -100,64 +100,62 @@ class _Variant extends StatelessWidget {
     final license = parseLicense(video.license);
     final age = relativeTime(video.updatedAt);
 
-    return Semantics(
+    return Tappable(
       selected: active,
-      child: Tappable(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 64,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  border: active ? Border.all(color: c.accent, width: 2) : null,
-                  color: c.surface2,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: switch (thumb) {
-                  MediaSource(isFile: true, :final path?) => Image(
-                    image: localImage(path),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                  MediaSource(:final url?) => Image.network(
-                    url,
-                    fit: BoxFit.cover,
-                    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                  _ => const SizedBox.shrink(),
-                },
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 64,
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: active ? Border.all(color: c.accent, width: 2) : null,
+                color: c.surface2,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      video.source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: active ? c.accent : c.fg,
-                      ),
-                    ),
-                    Text(
-                      [?age, ?license?.label].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+              clipBehavior: Clip.antiAlias,
+              child: switch (thumb) {
+                MediaSource(isFile: true, :final path?) => Image(
+                  image: localImage(path),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
+                MediaSource(:final url?) => Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    video.source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: active ? c.accent : c.fg,
+                    ),
+                  ),
+                  Text(
+                    [?age, ?license?.label].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
-              if (active) Icon(Icons.check, size: 17, color: c.accent),
-            ],
-          ),
+            ),
+            if (active) Icon(Icons.check, size: 17, color: c.accent),
+          ],
         ),
       ),
     );

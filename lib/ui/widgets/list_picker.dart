@@ -77,33 +77,31 @@ class _Toggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Semantics(
-      selected: on,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: Tappable(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: minTap),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: on ? c.accent : c.border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (on) ...[
-                  Icon(Icons.check, size: 14, color: c.accent),
-                  const SizedBox(width: 5),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 14, color: on ? c.accent : c.fg),
-                ),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: Tappable(
+        selected: on,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: minTap),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: on ? c.accent : c.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (on) ...[
+                Icon(Icons.check, size: 14, color: c.accent),
+                const SizedBox(width: 5),
               ],
-            ),
+              Text(
+                label,
+                style: TextStyle(fontSize: 14, color: on ? c.accent : c.fg),
+              ),
+            ],
           ),
         ),
       ),

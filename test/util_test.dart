@@ -88,20 +88,35 @@ void main() {
     test('rounds to a readable unit', () {
       expect(
         humanInterval(now.add(const Duration(minutes: 10)), now),
-        '10 min',
+        '10 Min.',
       );
-      expect(humanInterval(now.add(const Duration(hours: 5)), now), '5 h');
-      expect(humanInterval(now.add(const Duration(days: 12)), now), '12 d');
-      expect(humanInterval(now.add(const Duration(days: 200)), now), '7 mo');
-      expect(humanInterval(now.add(const Duration(days: 730)), now), '2.0 a');
+      expect(humanInterval(now.add(const Duration(hours: 5)), now), '5 Std.');
+      expect(humanInterval(now.add(const Duration(days: 12)), now), '12 Tage');
+      expect(
+        humanInterval(now.add(const Duration(days: 200)), now),
+        '7 Monate',
+      );
+      expect(humanInterval(now.add(const Duration(days: 730)), now), '2 Jahre');
+    });
+
+    test('one of a kind and fractions read as German', () {
+      expect(humanInterval(now.add(const Duration(days: 1)), now), '1 Tag');
+      expect(
+        humanInterval(now.add(const Duration(days: 45)), now),
+        '1,5 Monate',
+      );
+      expect(
+        humanInterval(now.add(const Duration(days: 450)), now),
+        '1,2 Jahre',
+      );
     });
 
     test('under a minute never becomes 0', () {
-      expect(humanInterval(now.add(const Duration(seconds: 5)), now), '1 min');
+      expect(humanInterval(now.add(const Duration(seconds: 5)), now), '1 Min.');
     });
 
     test('eleven and a half months already read as a year', () {
-      expect(humanInterval(now.add(const Duration(days: 350)), now), '1.0 a');
+      expect(humanInterval(now.add(const Duration(days: 350)), now), '1 Jahr');
     });
   });
 }

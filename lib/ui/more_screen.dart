@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../db/database.dart';
 import '../db/recent.dart';
+import '../db/reminders.dart';
 import '../packages/manager.dart';
 import '../platform/files.dart';
 import '../platform/local.dart';
@@ -15,6 +17,7 @@ import '../srs/scheduler.dart';
 import '../theme.dart';
 import '../transfer/backup.dart';
 import '../util/text.dart';
+import 'live.dart';
 import 'offline_screen.dart';
 import 'tour.dart';
 import 'widgets/entry_list.dart';
@@ -37,15 +40,25 @@ class MoreScreen extends StatefulWidget {
   State<MoreScreen> createState() => _MoreScreenState();
 }
 
-class _MoreScreenState extends State<MoreScreen> {
+class _MoreScreenState extends State<MoreScreen> with LiveReload<MoreScreen> {
   var _today = const TodayCount(total: 0, fresh: 0);
+
+  @override
+  AppDatabase get db => widget.db;
+
+  @override
+  TableUpdateQuery get watched => TableUpdateQuery.onAllTables([db.reviews]);
 
   @override
   void initState() {
     super.initState();
-    reviewedToday(widget.db).then((count) {
-      if (mounted) setState(() => _today = count);
-    });
+    reload();
+  }
+
+  @override
+  Future<void> reload() async {
+    final today = await reviewedToday(db);
+    if (mounted) setState(() => _today = today);
   }
 
   @override
@@ -189,6 +202,7 @@ class _AccentRow extends StatelessWidget {
     return Tappable(
       onTap: () => onChanged(color.toARGB32()),
       semanticLabel: label,
+      selected: active,
       child: Container(
         width: minTap,
         height: minTap,
@@ -233,6 +247,7 @@ class _AccentRow extends StatelessWidget {
           Tappable(
             onTap: () => _pick(context),
             semanticLabel: 'Eigene Farbe',
+            selected: !known.contains(value),
             child: Container(
               width: minTap,
               height: minTap,
@@ -313,23 +328,30 @@ class _Switch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 14)),
-              Text(
-                hint,
-                style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
-              ),
-            ],
+    // One node, or this switch would be announced without a name.
+    return MergeSemantics(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 14)),
+                Text(
+                  hint,
+                  style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
+                ),
+              ],
+            ),
           ),
-        ),
-        Switch(value: value, activeThumbColor: c.accent, onChanged: onChanged),
-      ],
+          Switch(
+            value: value,
+            activeThumbColor: c.accent,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -347,6 +369,7 @@ class LetterScreen extends StatefulWidget {
 class _LetterScreenState extends State<LetterScreen> {
   List<CachedEntry> _entries = [];
   var _busy = true;
+  var _failed = false;
 
   @override
   void initState() {
@@ -360,9 +383,11 @@ class _LetterScreenState extends State<LetterScreen> {
 
     try {
       final live = await liveLetter(widget.db, widget.letter);
+      live.sort((a, b) => compareDe(a.word, b.word));
       if (mounted) setState(() => _entries = live);
     } on Exception {
-      // Keep showing cached entries on fetch failure.
+      // Cached entries stay on screen, this note only shows without any.
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -392,7 +417,15 @@ class _LetterScreenState extends State<LetterScreen> {
       ),
       body: insetSides(
         rows.isEmpty
-            ? Note(_busy ? 'Lädt…' : 'Nichts gefunden.')
+            ? Note(
+                _busy
+                    ? 'Lädt…'
+                    : _failed
+                    ? 'Das hat nicht funktioniert. '
+                          'Bitte überprüfe deine Verbindung.'
+                    : 'Nichts gefunden.',
+                problem: _failed,
+              )
             : EntryListView(
                 db: widget.db,
                 entries: rows,
@@ -509,12 +542,18 @@ class _BackupState extends State<_Backup> {
     );
     if (file == null) return;
 
-    final text = await readText(file);
+    final String text;
     final Set<BackupSection> offered;
     try {
+      text = await readText(file);
       offered = sectionsIn(text);
     } on BackupError catch (e) {
       if (mounted) setState(() => _note = e.message);
+      return;
+    } on Exception {
+      if (mounted) {
+        setState(() => _note = 'Die Sicherung konnte nicht gelesen werden.');
+      }
       return;
     }
     if (!mounted) return;
@@ -528,6 +567,7 @@ class _BackupState extends State<_Backup> {
     );
     if (choice == null || !mounted) return;
 
+    final settings = SettingsScope.of(context);
     setState(() => _busy = true);
     try {
       final summary = await importBackup(
@@ -536,6 +576,8 @@ class _BackupState extends State<_Backup> {
         choice.mode,
         sections: choice.sections,
       );
+      await settings.load();
+      await syncReminders(widget.db, settings.directions);
       var note =
           '${count(summary.cards, 'Karte', 'Karten')}, '
           '${count(summary.reviews, 'Antwort', 'Antworten')} und '
@@ -569,14 +611,15 @@ class _BackupState extends State<_Backup> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
             AppButton(
               label: 'Exportieren',
               icon: Icons.upload_outlined,
               onPressed: _busy ? null : _export,
             ),
-            const SizedBox(width: 8),
             AppButton(
               label: 'Importieren',
               icon: Icons.download_outlined,

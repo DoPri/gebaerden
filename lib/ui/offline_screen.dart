@@ -18,7 +18,8 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+  final text = value.toStringAsFixed(value < 10 ? 1 : 0);
+  return '${text.replaceAll('.', ',')} ${units[unit]}';
 }
 
 class OfflineScreen extends StatefulWidget {

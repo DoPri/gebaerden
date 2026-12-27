@@ -144,7 +144,7 @@ class _EntryScreenState extends State<EntryScreen> {
               SignVideo(
                 db: widget.db,
                 video: _videos[_chosen.clamp(0, _videos.length - 1)],
-                label: entry.word,
+                label: 'Gebärde für ${entry.word}',
               ),
             if (_videos.length > 1)
               VariantList(

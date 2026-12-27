@@ -65,6 +65,7 @@ class _SectionDialogState extends State<_SectionDialog> {
     final c = context.colors;
 
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -11,6 +11,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
 
   var broken = false;
 
+  /// Keeps every start waiting until it completes.
+  Completer<void>? starting;
+
   /// Prevents players from emitting initialized events until [release].
   var hold = false;
   final _held = <void Function()>[];
@@ -93,7 +96,10 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   }
 
   @override
-  Future<void> play(int playerId) async => calls.add('play');
+  Future<void> play(int playerId) async {
+    calls.add('play');
+    await starting?.future;
+  }
 
   @override
   Future<void> pause(int playerId) async => calls.add('pause');
