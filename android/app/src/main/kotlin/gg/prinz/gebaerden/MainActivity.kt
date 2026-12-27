@@ -1,5 +1,40 @@
 package gg.prinz.gebaerden
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterActivity
+import java.io.File
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        intent = ownCopy(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) = super.onNewIntent(ownCopy(intent))
+
+    // receive_sharing_intent writes to any file name a foreign app reports and
+    // reads paths it has no right to. It only ever gets to see this copy.
+    private fun ownCopy(intent: Intent): Intent {
+        val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        val source = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> stream
+            Intent.ACTION_SEND_MULTIPLE -> return Intent(Intent.ACTION_MAIN)
+            else -> return intent
+        } ?: return Intent(Intent.ACTION_MAIN)
+
+        val copy = File(cacheDir, "geteilt.dgsliste")
+        copy.delete()
+        // Without a copy an error says that this file cannot be read.
+        runCatching {
+            contentResolver.openInputStream(source)?.use { input ->
+                copy.outputStream().use(input::copyTo)
+            }
+        }
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Uri.fromFile(copy), "application/octet-stream")
+    }
+}

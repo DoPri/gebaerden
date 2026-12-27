@@ -26,6 +26,31 @@ void main() {
     expect(manifest, contains('android.intent.action.VIEW'));
   });
 
+  test('an opened file is not mistaken for a page', () {
+    expect(
+      manifest,
+      matches(RegExp(r'flutter_deeplinking_enabled"\s+android:value="false"')),
+    );
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<false/>')),
+    );
+  });
+
+  test('sharing only gets a private copy under a fixed name', () {
+    final activity = File(
+      'android/app/src/main/kotlin/gg/prinz/gebaerden/MainActivity.kt',
+    ).readAsStringSync();
+
+    expect(activity, contains('intent = ownCopy(intent)'));
+    expect(activity, contains('super.onNewIntent(ownCopy(intent))'));
+    expect(activity, contains('File(cacheDir, "geteilt.dgsliste")'));
+  });
+
+  test('progress is not copied into a cloud', () {
+    expect(manifest, contains('android:allowBackup="false"'));
+  });
+
   test('the downloads may reach the net', () {
     expect(manifest, contains('android.permission.INTERNET'));
   });
