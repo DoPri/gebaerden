@@ -207,7 +207,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(channels.scheduled.single['body'], contains('1'));
+    expect(channels.scheduled.single['body'], 'Eine Karte wartet auf dich.');
     await drain(tester);
   });
 

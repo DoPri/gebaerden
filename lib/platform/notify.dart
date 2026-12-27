@@ -1,13 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
 // Plugin throws MissingPluginException on mobile web browsers.
-bool get _supported =>
+bool get remindersAvailable =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
@@ -104,8 +106,11 @@ String describeReminder(Reminder reminder) {
   return '$when um ${reminder.time} Uhr';
 }
 
-String reminderBody(int due) =>
-    due > 0 ? '$due Karten warten auf dich.' : 'Zeit für ein paar Gebärden.';
+String reminderBody(int due) => switch (due) {
+  0 => 'Zeit für ein paar Gebärden.',
+  1 => 'Eine Karte wartet auf dich.',
+  _ => '$due Karten warten auf dich.',
+};
 
 tz.TZDateTime nextOccurrence(
   ({int hour, int minute}) at, {
@@ -143,10 +148,11 @@ typedef PackageAction = void Function(String action, String group);
 PackageAction? packageActionHandler;
 
 Future<void> initNotifications() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   tzdata.initializeTimeZones();
   final zone = await FlutterTimezone.getLocalTimezone();
-  tz.setLocalLocation(tz.getLocation(zone.identifier));
+  // An unknown zone must not prevent a start.
+  tz.setLocalLocation(tz.timeZoneDatabase.locations[zone.identifier] ?? tz.UTC);
 
   await _plugin.initialize(
     settings: const InitializationSettings(
@@ -162,7 +168,7 @@ Future<void> initNotifications() async {
 }
 
 Future<void> handleNotificationLaunch() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   final launch = await _plugin.getNotificationAppLaunchDetails();
   final response = launch?.notificationResponse;
   if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
@@ -194,7 +200,7 @@ Future<void> showPackage({
   required bool paused,
   String? note,
 }) async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
 
   await _plugin.show(
     id: _packageId(group),
@@ -244,7 +250,7 @@ Future<void> showPackage({
 }
 
 Future<void> hidePackage(String group) async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   await _plugin.cancel(id: _packageId(group));
 }
 
@@ -285,13 +291,14 @@ Future<bool> _permitted({required bool ask}) async {
 
 // Cancel reminders without affecting active download notifications.
 Future<void> cancelReminders() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   for (final pending in await pendingReminders()) {
     await _plugin.cancel(id: pending.id);
   }
 }
 
-Future<List<PendingNotificationRequest>> pendingReminders() async => _supported
+Future<List<PendingNotificationRequest>> pendingReminders() async =>
+    remindersAvailable
     ? (await _plugin.pendingNotificationRequests())
           .where((p) => p.id < _firstPackageId)
           .toList()
@@ -330,7 +337,24 @@ Future<void> _put(
 
 typedef DueReminder = ({Reminder reminder, String listId, int due});
 
+Future<void>? _scheduling;
+
+// Overlapping runs would leave alarms of both behind, so they take turns.
 Future<void> _schedule(List<DueReminder> reminders) async {
+  while (_scheduling != null) {
+    await _scheduling;
+  }
+  final done = Completer<void>();
+  _scheduling = done.future;
+  try {
+    await _replace(reminders);
+  } finally {
+    _scheduling = null;
+    done.complete();
+  }
+}
+
+Future<void> _replace(List<DueReminder> reminders) async {
   await cancelReminders();
 
   var id = 1;
@@ -347,14 +371,16 @@ Future<void> _schedule(List<DueReminder> reminders) async {
 }
 
 Future<bool> scheduleReminders(List<DueReminder> reminders) async {
-  if (!_supported) return false;
+  if (!remindersAvailable) return false;
   if (!await _permitted(ask: true)) return false;
   await _schedule(reminders);
   return true;
 }
 
-Future<void> refreshReminders(List<DueReminder> reminders) async {
-  if (!_supported || reminders.isEmpty) return;
-  if (!await _permitted(ask: false)) return;
+/// Rewrites all alarms without asking. False when notifications are off.
+Future<bool> refreshReminders(List<DueReminder> reminders) async {
+  if (!remindersAvailable) return false;
+  if (reminders.isNotEmpty && !await _permitted(ask: false)) return false;
   await _schedule(reminders);
+  return true;
 }

@@ -100,8 +100,10 @@ void main() {
   });
 
   group('the text', () {
-    test('names the count when something is due', () {
-      expect(reminderBody(12), contains('12'));
+    test('agrees with how many are due', () {
+      expect(reminderBody(1), 'Eine Karte wartet auf dich.');
+      expect(reminderBody(2), '2 Karten warten auf dich.');
+      expect(reminderBody(12), '12 Karten warten auf dich.');
     });
 
     test('drops the number when nothing is due', () {

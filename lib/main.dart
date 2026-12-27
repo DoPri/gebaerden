@@ -92,11 +92,8 @@ class _GebaerdenAppState extends State<GebaerdenApp>
     unawaited(syncDictionaryOnce(widget.db));
   }
 
-  Future<void> _refreshReminder() async {
-    await refreshReminders(
-      await dueReminders(widget.db, widget.settings.directions),
-    );
-  }
+  Future<void> _refreshReminder() =>
+      syncReminders(widget.db, widget.settings.directions);
 
   void _openReminder(String listId) {
     WidgetsBinding.instance.addPostFrameCallback((_) {

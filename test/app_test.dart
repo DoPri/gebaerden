@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
@@ -30,10 +29,7 @@ void main() {
   late AppSettings settings;
   late Directory tmp;
 
-  setUpAll(() {
-    // Initializes singleton before use.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() async {
     db = testDb();
@@ -96,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(channels.scheduled, hasLength(1));
-    expect(channels.scheduled.single['body'], contains('1'));
+    expect(channels.scheduled.single['body'], 'Eine Karte wartet auf dich.');
     await drain(tester);
   });
 

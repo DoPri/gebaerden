@@ -111,3 +111,7 @@ Future<List<DueReminder>> dueReminders(
   }
   return out;
 }
+
+/// Brings alarms on this device in line with stored reminders.
+Future<bool> syncReminders(AppDatabase db, List<Direction> directions) async =>
+    refreshReminders(await dueReminders(db, directions));

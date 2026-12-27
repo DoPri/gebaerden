@@ -20,6 +20,7 @@ class FakeChannels {
     queue[id] = jsonEncode(task);
   }
 
+  String zone = 'Europe/Berlin';
   String? pick;
   bool notificationsAllowed = true;
   bool shareFails = false;
@@ -46,7 +47,7 @@ class FakeChannels {
     FlutterLocalNotificationsPlatform.instance =
         AndroidFlutterLocalNotificationsPlugin();
 
-    _handle('flutter_timezone', (call) => 'Europe/Berlin');
+    _handle('flutter_timezone', (call) => zone);
 
     _handle('dev.fluttercommunity.plus/connectivity', (call) => ['wifi']);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
