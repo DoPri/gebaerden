@@ -42,12 +42,15 @@ class _OfflineScreenState extends State<OfflineScreen> {
   }
 
   Future<void> _clear() async {
+    // Running packages would put their files right back.
+    for (final job in await widget.db.select(widget.db.packages).get()) {
+      await downloads.cancelPackage(job.id);
+    }
     final entryIds = (await widget.db.select(widget.db.assets).get())
         .map((a) => a.entryId)
         .toSet()
         .toList();
     await downloads.removeDownloads(entryIds);
-    await widget.db.delete(widget.db.packages).go();
   }
 
   @override

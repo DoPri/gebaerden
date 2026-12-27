@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,13 +6,18 @@ import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/notify.dart';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
 import 'channels.dart';
 import 'fake_storage.dart';
+import 'harness.dart';
 import 'support.dart';
 
 /// Simulates native platform update stream events.
@@ -54,10 +60,9 @@ void main() {
   late Downloads manager;
   late MemoryStorage storage;
 
-  setUpAll(() {
-    // Required before accessing FileDownloader singleton.
+  setUpAll(() async {
     storage = MemoryStorage();
-    FileDownloader(persistentStorage: storage);
+    await fakeDownloader(storage);
   });
 
   setUp(() async {
@@ -238,7 +243,7 @@ void main() {
       final row = await package('entry:1');
       expect(row.status, PackageStatus.done);
       expect(row.done, 1);
-      expect(row.error, contains('1'));
+      expect(row.error, 'Eine Datei fehlt.');
     });
 
     test('a package is not done before its plan has reported', () async {
@@ -540,12 +545,83 @@ void main() {
       expect(row.total, 0);
     });
 
-    test('a failing lookup leaves the reason on the row', () async {
+    test('a failing lookup leaves a readable reason on its row', () async {
+      stubApiFailure();
       await manager.startPackage(const LetterPackage('B'));
 
       final row = await package('letter:B');
       expect(row.status, PackageStatus.error);
-      expect(row.error, isNotNull);
+      expect(
+        row.error,
+        'Das hat nicht funktioniert. Bitte überprüfe deine Verbindung '
+        'und versuche es noch einmal.',
+      );
+    });
+
+    group('while a package is still being prepared', () {
+      late Completer<void> gate;
+
+      setUp(() {
+        gate = Completer<void>();
+        useClient(
+          MockClient((_) async {
+            await gate.future;
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'search': [
+                    {
+                      'id': 1,
+                      'text': 'Baum',
+                      'currentVideo': sampleVideo.toJson(),
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }),
+        );
+        addTearDown(() => useClient(http.Client()));
+      });
+
+      Future<void> settled() =>
+          Future<void>.delayed(const Duration(milliseconds: 100));
+
+      test('a pause holds', () async {
+        final start = manager.startPackage(const LetterPackage('B'));
+        await settled();
+        await manager.pausePackage('letter:B');
+        gate.complete();
+        await start;
+        await settled();
+
+        expect((await package('letter:B')).status, PackageStatus.paused);
+        expect(channels.enqueued, isEmpty);
+      });
+
+      test('a cancel holds', () async {
+        final start = manager.startPackage(const LetterPackage('B'));
+        await settled();
+        await manager.cancelPackage('letter:B');
+        gate.complete();
+        await start;
+        await settled();
+
+        expect(await db.select(db.packages).get(), isEmpty);
+        expect(channels.enqueued, isEmpty);
+      });
+
+      test('a second tap does not fetch everything twice', () async {
+        final first = manager.startPackage(const LetterPackage('B'));
+        await settled();
+        final second = manager.startPackage(const LetterPackage('B'));
+        await settled();
+        gate.complete();
+        await Future.wait([first, second]);
+
+        expect(channels.enqueued, ['951-video', '951-thumbnail']);
+      });
     });
 
     test('the total stays the plan while the records come in', () async {

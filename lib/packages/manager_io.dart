@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart';
 
+import '../api/client.dart';
 import '../api/queries.dart';
 import '../db/database.dart';
 import '../db/lists.dart';
@@ -45,7 +46,12 @@ class Downloads {
 
     // Clear stale notifications from killed processes.
     await hideAllPackages();
-    _rows = _db.select(_db.packages).watch().listen(_mirrorAll);
+    // One after another, or a cancelled package's notification can come back.
+    _rows = _db
+        .select(_db.packages)
+        .watch()
+        .asyncMap(_mirrorAll)
+        .listen((_) {});
 
     packageActionHandler = _onPackageAction;
 
@@ -81,7 +87,7 @@ class Downloads {
   }
 
   // Avoid platform call delays in start/pause/cancel and prevent test deadlocks.
-  StreamSubscription<List<StoredPackage>>? _rows;
+  StreamSubscription<void>? _rows;
 
   final _shown = <String, String>{};
 
@@ -227,7 +233,11 @@ class Downloads {
         done: Value(done),
         bytes: Value(bytes),
         status: Value(status),
-        error: Value(failed == 0 ? null : '$failed Dateien fehlen'),
+        error: Value(switch (failed) {
+          0 => null,
+          1 => 'Eine Datei fehlt.',
+          _ => '$failed Dateien fehlen.',
+        }),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -249,17 +259,17 @@ class Downloads {
         .fold<int>(0, (sum, a) => sum + a.bytes);
   }
 
-  Future<List<CachedEntry>> _resolve(PackageSpec spec) async {
+  Future<List<CachedEntry>> _resolve(PackageSpec spec, CancelToken run) async {
     switch (spec) {
       case AllPackage():
         final all = <CachedEntry>[];
         // Letter search index is incomplete.
-        await for (final batch in iterateIndex()) {
+        await for (final batch in iterateIndex(cancel: run)) {
           all.addAll(await cacheEntries(_db, batch));
         }
         return all;
       case LetterPackage(:final letter):
-        return liveLetter(_db, letter);
+        return liveLetter(_db, letter, cancel: run);
       case ListPackage(:final listId):
         return getEntries(_db, await listEntryIds(_db, listId));
       case EntryPackage(:final entryId):
@@ -327,8 +337,15 @@ class Downloads {
         );
   }
 
+  // Its latest start owns a package until a pause, a cancel or another start.
+  final _runs = <String, CancelToken>{};
+
+  void _release(String id) => _runs.remove(id)?.cancel();
+
   Future<void> startPackage(PackageSpec spec) async {
     await _askForNotifications();
+    _release(spec.id);
+    final run = _runs[spec.id] = CancelToken();
     await _db
         .into(_db.packages)
         .insertOnConflictUpdate(
@@ -345,9 +362,13 @@ class Downloads {
         );
 
     try {
-      final tasks = await _tasks(spec.id, await _resolve(spec));
+      final tasks = await _tasks(spec.id, await _resolve(spec, run));
+      // An earlier run may still be handing over its last block.
+      await _feeding[spec.id];
+      run.throwIfCancelled();
       // Prevent old task records from skewing progress counts.
       await FileDownloader().database.deleteAllRecords(group: spec.id);
+      run.throwIfCancelled();
       await (_db.update(
         _db.packages,
       )..where((t) => t.id.equals(spec.id))).write(
@@ -361,15 +382,21 @@ class Downloads {
           updatedAt: Value(DateTime.now()),
         ),
       );
-      await _enqueue(spec.id, tasks);
+      await _enqueue(spec.id, tasks, run);
+    } on Cancelled {
+      return;
       // Catch Error (e.g. JSON cast failures) to prevent stuck queued status.
-    } on Object catch (err) {
+    } on Object {
+      if (run.isCancelled) return;
       await (_db.update(
         _db.packages,
       )..where((t) => t.id.equals(spec.id))).write(
         PackagesCompanion(
           status: const Value(PackageStatus.error),
-          error: Value('$err'),
+          error: const Value(
+            'Das hat nicht funktioniert. Bitte überprüfe deine Verbindung '
+            'und versuche es noch einmal.',
+          ),
           updatedAt: Value(DateTime.now()),
         ),
       );
@@ -381,8 +408,12 @@ class Downloads {
 
   final _feeding = <String, Future<void>>{};
 
-  Future<void> _enqueue(String id, List<DownloadTask> tasks) async {
-    final feed = _feed(id, tasks);
+  Future<void> _enqueue(
+    String id,
+    List<DownloadTask> tasks,
+    CancelToken run,
+  ) async {
+    final feed = _feed(tasks, run);
     _feeding[id] = feed;
     try {
       await feed;
@@ -391,13 +422,9 @@ class Downloads {
     }
   }
 
-  Future<void> _feed(String id, List<DownloadTask> tasks) async {
+  Future<void> _feed(List<DownloadTask> tasks, CancelToken run) async {
     for (var at = 0; at < tasks.length; at += _block) {
-      final row = await (_db.select(
-        _db.packages,
-      )..where((t) => t.id.equals(id))).getSingleOrNull();
-      if (row == null || row.status != PackageStatus.running) return;
-
+      if (run.isCancelled) return;
       await FileDownloader().enqueueAll(tasks.skip(at).take(_block));
     }
   }
@@ -420,6 +447,7 @@ class Downloads {
   }
 
   Future<void> pausePackage(String id) async {
+    _release(id);
     await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
       PackagesCompanion(
         status: const Value(PackageStatus.paused),
@@ -441,6 +469,7 @@ class Downloads {
   );
 
   Future<void> cancelPackage(String id) async {
+    _release(id);
     await (_db.delete(_db.packages)..where((t) => t.id.equals(id))).go();
     await _stop(id);
   }
