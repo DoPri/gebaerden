@@ -10,7 +10,7 @@ Status: accepted
 
 The manifest explicitly declares `ScheduledNotificationReceiver` and `ScheduledNotificationBootReceiver`, guarded by `test/manifest_test.dart`.
 
-Specific weekdays become individual `dayOfWeekAndTime` alarms. All-week reminders use a single `time` alarm. Reminder configuration is stored as `12345 08:00`.
+Specific weekdays become individual `dayOfWeekAndTime` alarms. All-week reminders use a single `time` alarm. Reminders live in their own table, one row per list, days and time.
 
 Reminders use low notification IDs; downloads use high IDs. Neither calls `cancelAll`. Alarms are inexact to avoid permission requirements.
 

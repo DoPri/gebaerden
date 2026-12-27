@@ -62,50 +62,6 @@ class Reminder {
   int get hashCode => Object.hash(hour, minute, Object.hashAllUnordered(days));
 }
 
-({int hour, int minute})? parseTime(String value) {
-  final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(value.trim());
-  if (match == null) return null;
-
-  final hour = int.parse(match.group(1)!);
-  final minute = int.parse(match.group(2)!);
-  if (hour > 23 || minute > 59) return null;
-  return (hour: hour, minute: minute);
-}
-
-String encodeReminders(List<Reminder> reminders) =>
-    [for (final r in reminders) '${(r.days.toList()..sort()).join()} ${r.time}']
-        .join('\n');
-
-List<Reminder> parseReminders(String value) {
-  final out = <Reminder>[];
-  for (final line in value.split('\n')) {
-    final parts = line.trim().split(' ');
-    if (parts.length != 2) continue;
-
-    final days = {
-      for (final c in parts.first.split(''))
-        if (int.tryParse(c) case final d? when d >= 1 && d <= 7) d,
-    };
-    final at = parseTime(parts.last);
-    if (days.isEmpty || at == null) continue;
-
-    out.add(Reminder(days: days, hour: at.hour, minute: at.minute));
-  }
-  return out;
-}
-
-String describeReminder(Reminder reminder) {
-  final days = reminder.days.toList()..sort();
-  final when = switch (days) {
-    _ when days.length == 7 => 'Täglich',
-    [1, 2, 3, 4, 5] => 'Werktags',
-    [6, 7] => 'Am Wochenende',
-    [final one] => weekdayNames[one - 1],
-    _ => days.map((d) => weekdayNames[d - 1]).join(', '),
-  };
-  return '$when um ${reminder.time} Uhr';
-}
-
 String reminderBody(int due) => switch (due) {
   0 => 'Zeit für ein paar Gebärden.',
   1 => 'Eine Karte wartet auf dich.',
