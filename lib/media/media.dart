@@ -1,8 +1,13 @@
 import 'package:drift/drift.dart';
+import 'package:video_player/video_player.dart';
 
 import '../db/database.dart';
 import '../platform/local.dart';
 import 'variants.dart';
+
+/// Clips have no use for sound. Asking for it would stop any music and any
+/// second clip.
+final mutedVideo = VideoPlayerOptions(mixWithOthers: true);
 
 class MediaSource {
   const MediaSource.file(String this.path) : url = null;

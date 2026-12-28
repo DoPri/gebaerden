@@ -136,7 +136,8 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
       buildView(options.playerId);
 
   @override
-  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+  Future<void> setMixWithOthers(bool mixWithOthers) async =>
+      calls.add('setMixWithOthers:$mixWithOthers');
 
   @override
   Future<void> setWebOptions(

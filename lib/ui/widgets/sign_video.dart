@@ -84,7 +84,10 @@ class _SignVideoState extends State<SignVideo> {
 
     final next = source.isFile
         ? localVideo(source.path!)
-        : VideoPlayerController.networkUrl(remote);
+        : VideoPlayerController.networkUrl(
+            remote,
+            videoPlayerOptions: mutedVideo,
+          );
 
     try {
       await next.initialize();

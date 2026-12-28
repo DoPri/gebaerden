@@ -75,6 +75,12 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
   });
 
+  testWidgets('a clip leaves sound to others', (tester) async {
+    // Android pauses every other player for one that asks for sound.
+    await open(tester);
+    expect(player.calls.first, 'setMixWithOthers:true');
+  });
+
   testWidgets('a clip keeps its shape where it has to be small', (
     tester,
   ) async {
