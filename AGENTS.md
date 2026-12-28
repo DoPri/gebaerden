@@ -1,285 +1,149 @@
-# Working on this repo
+# DGS Lernen
 
-Gebärden is a Flutter app for learning German Sign Language, built on the
-SignDict API. No backend, no account, everything stays on the device.
+Progress and lists stay on the device. No account, analytics or application
+backend. The web build proxies SignDict queries. See README.md for setup,
+docs/adr/ for accepted decisions and RELEASING.md for distribution.
 
-This file describes how work is done here. `README.md` explains the app itself
-and how to build it, `docs/adr/` records the decisions behind it, `RELEASING.md`
-covers publishing. What is written there is not repeated here.
+## Decisions and scope
 
-A note on languages: only the user interface is German. Everything else is
-English, documentation, code comments, test names and commit messages
-included.
-
-## Rules
-
-Each of these comes from a bug that already reached the main branch.
-
-1. Tests say nothing about platform behaviour. Downloads, notifications,
-permissions, files, video and app lifecycle have to run on the emulator. The
-downloader passed 522 tests twice while being broken, because the fault was in
-the native queue that no fake reproduces.
-
-2. Check a feature by using it. The daily reminder was reported as finished
-although it never fired once. `flutter_local_notifications` stopped shipping
-its broadcast receivers in version 16, so the alarm went off into nothing and
-no error appeared anywhere. That the alarm is registered says nothing about
-whether the notification arrives.
-
-3. Test the way between screens, not only the screens. Every screen rendered
-correctly while "Diese Liste lernen" crashed the app, because it pushed a tab
-shell route onto itself.
-
-4. Measure instead of guessing. If you do not know where the time goes, add
-instrumentation and read the number. One log line (`reset cancelled=10` with
-7800 files still outstanding) found a cause that had been guessed wrong twice.
-For coverage, parse `coverage/lcov.info` and count files lcov never loaded into
-the denominator. A reported 70 percent was really 17.
-
-5. Look up versions. Every dependency, action and tool takes the newest release,
-checked on pub.dev, the GitHub releases page or PyPI before it is written down.
-
-6. Do not remove the condition under test. Granting the notification permission
-with `adb shell pm grant` and then testing the permission request proves
-nothing. Uninstall, reinstall, grant nothing.
-
-7. Copy `-wal` and `-shm` along with `gebaerden.sqlite`. The database file alone
-is stale and shows plateaus that do not exist.
-
-8. Report what is still broken, in the answer and in the commit message. A
-leftover written off as acceptable turned out to be the next complaint.
-
-## Checks before a commit
-
-```bash
-dart format --set-exit-if-changed .
-flutter analyze                       # must say "No issues found"
-flutter test                          # all of them
-flutter test --coverage && python3 tools/coverage.py 95
-```
-
-Plus, as soon as platform behaviour is involved:
-
-```bash
-flutter test integration_test -d <device>   # against the live API
-flutter build apk --debug                   # does it even build
-```
-
-Coverage below 95 percent fails CI. `pre-commit` runs format, analysis and
-tests before every commit. Without the hooks, CI checks the same on every pull
-request.
-
-After changing `lib/db/tables.dart`:
-
-```bash
-dart run build_runner build
-```
-
-Finish the whole task before committing.
-
-## Before writing code
-
-From ponytail. The best code is the one never written. Read the task and the
-code it touches and trace the real flow first, then stop at the first rung that
-holds:
-
-1. Does this need to exist at all?
-2. Does it already exist in this codebase? Reuse the helper or the pattern.
-3. Does the standard library do it?
-4. Does a platform feature cover it?
-5. Does an already installed dependency solve it?
-6. Can it be one line?
-7. Only then write the minimum that works.
-
-- A bug report names a symptom. Fix the shared function once and grep its other
-  callers, instead of patching the one path the report happens to name.
-- No abstraction that was not asked for, no avoidable dependency, no
-  boilerplate nobody wanted.
-- Deletion over addition, boring over clever, as few files as possible.
-- The shortest working diff wins, but only after the problem is understood. The
-  smallest change in the wrong place is a second bug.
-- Ask back on complex requests: is X needed, or does Y cover it.
-- None of this applies to understanding the problem, input validation at trust
-  boundaries, error handling that prevents data loss, security, accessibility,
-  or anything explicitly requested.
+- Ask when requirements conflict with the code or plausible readings change
+  the scope. Check whether an existing feature covers a complex request.
+  In an explicitly unattended audit, leave only the disputed change open,
+  record the question in the report and continue independent work.
+- For research, give options, versions and trade-offs. Wait for a choice
+  before proposing a plan or deciding.
+- Trace the real flow and callers first. Use CodeGraph for structure when
+  available, literal search for strings. Fix the shared cause. Prefer removal,
+  existing helpers, standard or platform APIs and installed packages, in that
+  order. Keep the smallest working change. Avoid speculative abstractions,
+  dependencies and boilerplate.
+- Preserve validation, data integrity, accessibility, security and requested
+  behaviour. Measure before optimizing. Give the relevant numbers. When the
+  cause of a fault is unclear, log the real state and read it before changing
+  code.
+- Fix every supported platform. Replace a stack that cannot do that. Keep
+  native-only features behind their capability flags and conditional exports
+  in sync. A widget test only compiles the native side.
+- Use the latest stable releases. Check each dependency, action and tool at
+  its official source before writing a version. Include necessary migrations.
+  Document incompatibilities with evidence. Preserve checksums and lockfiles.
 
 ## Code
 
-- Comments and documentation in English, user interface in German.
-- As few comments as possible. Most lines need none.
-- A comment says why, not what. The code already says what it does. The most
-  useful kind explains why the obvious approach did not work.
-- Two lines is the ceiling. Longer means a mechanism is being explained, and a
-  mechanism belongs in AGENTS.md or an ADR, with at most a pointer in the code.
-- Nothing a prose file already records. One place per fact.
-- A helper whose name and body say it gets no doc comment.
-- No comment that reads like it was generated. No cheerful asides, no restating
-  the line below, no explaining the language. `// which is what makes the app
-  work on a plane` is an example of what to avoid.
-- No suppressed diagnostics. No `// ignore:` to silence the analyzer, no casts
-  that hide an error. `analysis_options.yaml` is strict and stays green.
-- Early returns instead of nesting, small functions, no abstraction on spec.
-- Errors the user can see get a German sentence that says what to do. No raw
-  exceptions on screen.
-- When fixing a bug, fix only the bug. Refactoring goes in its own commit.
+- Keep functions small and return early. Keep strict analysis. No suppressed
+  diagnostics or casts that conceal mistakes.
+- Use English for code, comments, documentation, tests and commit messages.
+  Comment only a non-obvious reason, in at most two lines. Skip self-evident
+  doc comments. Explain mechanisms once, here or in an ADR.
+- Keep generated Drift code reproducible. After changing `lib/db/tables.dart`
+  run `dart run build_runner build`. Test upgrades from existing schemas as
+  well as fresh databases. When copying a live database, include
+  `gebaerden.sqlite-wal` and `gebaerden.sqlite-shm`.
+- Treat shared files, backups, URLs and API data as untrusted. Use `readText`
+  for UTF-8. Preserve unselected backup sections and local data on failed
+  imports. Keep review snapshots and timestamp precision through round trips.
+- Keep learning directions separate. Grade and log the previous card in one
+  transaction so undo restores it exactly. A missing list override inherits
+  the global limit. Zero is a valid limit. The dart-fsrs weights and lack of
+  Svelte backup compatibility are settled.
+- A partial index is usable, never complete. Preserve detail videos when a
+  summary omits them. Refresh offline search after updates even if the row
+  count stays constant. Keep the selected variant, attribution and licence
+  together across the dictionary, trainer and downloads.
+- Use `compareDe` for alphabetical order and `normalizeAnswer` for typed
+  answers and offline matching. Keep original spellings for display.
 
-## Writing
+## Language and design
 
-Applies to commit messages, the README, headings, answers and any other prose.
+- Write idiomatic German for the interface, notifications, accessibility
+  labels and German store text. Use direct, familiar language with `du`.
+  Keep the names Wörterbuch, Lernen, Listen, Mehr and „Kenne ich schon“.
+  Use „Gebärde“ for the sign and „Wort“ for the written word.
+- Read the whole message in context. Check 0, 1 and several items, including
+  verb agreement and case. Use `count` for simple noun pairs. For example,
+  „Eine Karte ist fällig.“ and „Drei Karten sind fällig.“ Avoid literal
+  translations, unexplained jargon and promises the app cannot keep.
+  Errors tell the user what to do next. Never show raw exceptions.
+- Use the existing controls built from `InkWell` and `Container`. Avoid
+  `ElevatedButton` and `ListTile`. Keep warm neutrals, system type and one
+  accent. Store the chosen colour and use `accented` for at least 4.5:1
+  contrast in both themes. Tap targets are at least 48 px.
+- Use `go` for tabs and `push` for details. Keep the tour above the router.
+  Exercise navigation between screens, back and re-entry. Keep `insetSides`
+  on pushed screens. A `ListView` with a `padding` loses its automatic
+  vertical insets, so only lists in tab screens may set one.
+- Set the system bar style explicitly, including screens without an app bar.
+  Otherwise three-button navigation lays a dark band over the light theme,
+  which gesture navigation hides. Check portrait and landscape after
+  `cmd overlay enable com.android.internal.systemui.navbar.threebutton` and
+  `cmd overlay enable com.android.internal.display.cutout.emulation.tall`.
 
-- No em-dashes.
-- No semicolons.
-- No "not X, but Y" constructions.
-- No bold for emphasis.
-- No emoji.
-- Plain headings that name the section. Not "The rules that were paid for",
-  just "Rules".
-- No aphorisms, no punchlines, no dramatic summaries. State the fact and stop.
-- No status tables, no "measured against" scorecards in the README.
-- Never report something as working that was not observed working.
+## Platform behaviour
 
-## Answers
+- Verify platform changes on an emulator. Observe delivery, playback, files,
+  permissions and lifecycle transitions. A queued alarm proves only scheduling.
+  After a refused permission Android shows no dialog again, the request returns
+  at once and downloads show no notification.
+- There is no iOS device to test on. Report iOS as unverified unless it was
+  exercised on one.
+- Initialize notifications before downloads. Keep reminder and download IDs
+  disjoint. Check the merged manifest and protect required receivers in
+  `test/manifest_test.dart`. Check the JDK Flutter actually selects. The one
+  from Android Studio wins over `JAVA_HOME` until `flutter config --jdk-dir`
+  names another.
+- Paused or cancelled downloads must stay stopped through backgrounding and
+  restart. Test during enqueue and after recovery. Include native task records
+  in the check. A missing thumbnail must not fail the whole package.
+- Build local days from calendar parts across daylight saving changes. Tests
+  also pass under UTC. Read persisted numbers as `num` and convert at use,
+  since web and native runtimes classify numbers differently.
+- Check the web build with its local fonts, CanvasKit, Drift worker and SQLite
+  assets. Exercise thumbnails and video separately. Keep the HTML image
+  fallback for the media host that omits CORS headers.
 
-From caveman. Applies to what is said in the chat. Code, comments, commit
-messages and documentation stay normal prose.
+## Tests and commits
 
-- Terse. Drop filler, pleasantries and hedging. Fragments are fine.
-- German, because that is what the user writes. Compress the style, not the
-  language.
-- No narrating tool calls, before, between or after them. Run them and report
-  the result.
-- Never drop not, never, no, only, except. Numbers and units stay exact.
-- No invented abbreviations. Well known ones like API or HTTP are fine.
-- No causal arrows.
-- Code, commands and error strings verbatim. Quote the shortest decisive line
-  of an error instead of the whole log.
-- Full sentences again for security warnings, irreversible actions and anything
-  where terseness would blur the order or the meaning.
-- Never name or announce the style.
+Every fix needs a regression test. Run it with the fix removed, observe the
+intended failure, then run it with the fix. Keep unrelated work intact.
+Test names are lowercase English sentences. Keep `test/` offline and device
+free. Use the fake clock, `tester.runAsync` followed by `drain(tester)` for
+real I/O, `test/channels.dart` and `test/fake_video.dart` for plugins. Call
+`resetUpdates()` in downloader setup. Check image decoding on a device.
 
-## Design
+Finish the task before committing. These checks must pass before a commit.
 
-The app should not look generated. Material out of the box is recognizable at a
-glance, so buttons and rows are built from `InkWell` and `Container` instead of
-`ElevatedButton` and `ListTile`. Warm neutral surfaces, one accent color, the
-system font. The accent is freely chosen at runtime. `accented` in
-`lib/theme.dart` raises or lowers any picked color until it clears 4.5:1 on
-the current background, since the picker accepts any color.
+```bash
+dart format --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter test --coverage && python3 tools/coverage.py 95
+```
 
-Minimum tap target is 48 px. `test/a11y_test.dart` checks contrast in both
-brightnesses, for the suggested colors and for extremes like white and yellow.
+Analysis must say `No issues found`. Check eligible files under `lib/` against
+`coverage/lcov.info`. Include files missing from LCOV in the denominator.
+A green script alone cannot establish 95 percent if files are absent.
 
-## Decisions
+Platform behaviour also requires the live integration suite and a debug APK.
 
-- Cross-platform only. A fix that exists on Android alone does not count. If a
-  stack cannot do that, the stack is replaced.
-- iOS ships unverified. There is no device to test on. The README says so.
-- On a research request, deliver options with trade-offs and versions, no plan
-  and no decision, until the choice has been made.
-- FSRS weights differ between `ts-fsrs` and `dart-fsrs`. Settled, do not
-  reopen. Backups from the Svelte version do not have to import.
+```bash
+tools/integration.sh <device>
+flutter build apk --debug
+```
 
-## Tests
+The wrapper runs `flutter test integration_test -d <device>` and grants
+`POST_NOTIFICATIONS`. Test the permission request separately on a fresh install
+without a grant. Never remove the condition under test.
 
-- Every fix ships with a test that fails without it. Revert the fix, run the
-  test, watch it go red.
-- Test names are lowercase English sentences: `a paused row keeps its counts`.
-- `test/` runs without network and without a device. `integration_test/` runs
-  on a device through `tools/integration.sh`, which picks the device and
-  grants `POST_NOTIFICATIONS` while the run is up, since the reminder cases
-  fail without it. `app_test.dart` goes against signdict.org and checks that
-  the API still returns what the app expects. `learn_test.dart` and
-  `lists_test.dart` drive the real shell off seeded rows, no network.
-- Widget tests use the fake clock. Real file and network work needs
-  `tester.runAsync`, followed by `drain(tester)` so no timers stay pending.
-  The platform channels live in `test/channels.dart`, the video player in
-  `test/fake_video.dart`. The downloader accepts only one listener, hence
-  `resetUpdates()` in `setUp`.
-- Images are never decoded in a widget test, so an `errorBuilder` fallback
-  cannot be triggered there. That one goes on the device.
-- A test that only proves something in a particular time zone must still pass
-  under UTC. CI runs on UTC.
-
-## Platform traps
-
-`background_downloader`: `enqueueAll` hands the whole list over in one call and
-the native side then walks it for minutes on its own. That is why tasks go over
-in blocks, and between blocks the package row decides whether to continue.
-`reset(group:)` only stops what is in the queue at that moment, so it is
-repeated until two rounds in a row find nothing. Records are the only thing a
-task can come back from: `rescheduleKilledTasks` re-enqueues everything that
-looks open. Pausing and cancelling therefore delete them, and on start the open
-records of every package that is not running are dropped.
-
-`initNotifications` comes before `downloads.start()`. The queue mirrors its
-package rows into the shade the moment it starts, and a plugin that has not been
-initialized has no small icon, which the native side answers with a
-NullPointerException rather than a notification.
-
-Plugins need manifest entries that nothing enforces. A missing receiver costs
-nothing at build time and silently swallows the feature. Check the merged
-manifest under `build/app/intermediates/merged_manifest/` and pin what is
-needed in `test/manifest_test.dart`.
-
-From Android 15 the app draws under the system bars and nothing paints them for
-it. Without an explicit `SystemUiOverlayStyle` the system enforces its own
-contrast, and under three-button navigation that lays a dark band over the
-light theme. Gesture navigation hides the whole problem, so it has to be
-checked with `cmd overlay enable com.android.internal.systemui.navbar.threebutton`.
-
-The vertical insets land on their own: `Scaffold` drops the top padding when
-there is an `AppBar` and the bottom one when there is a `bottomNavigationBar`,
-and a `ListView` without `padding` pads itself from the `MediaQuery`. Passing a
-padding turns that off, which is why the lists in the tab screens may carry one
-and the ones in the pushed screens may not. Sideways it does not work out: the
-`AppBar` wraps itself in a `SafeArea` but the body below it keeps the
-horizontal insets, and a padding-less `ListView` deliberately leaves the cross
-axis alone. In landscape that put rows and tap targets under a display cutout
-and under the side navigation bar, so a pushed screen wraps its body in
-`insetSides`. The tab shell has its own `SafeArea` and never had the problem.
-Rotate an emulator with `cmd overlay enable
-com.android.internal.display.cutout.emulation.tall` to see it.
-
-dart2js knows one number type. `1.0.runtimeType` is `int` in a browser and
-`double` on a device, so comparing a stored value against a default by
-`runtimeType` dropped the playback speed on every web start, and reading it
-back with `as int` turned 0.5 into 0. Numbers out of storage are checked as
-`num` and converted where they are read.
-
-CanvasKit fetches image bytes and decodes them itself, so `Image.network`
-needs CORS where a `<video>` element does not. assets.wishlephant.com sends no
-`access-control-allow-origin`, which left every thumbnail in the web build on
-its errorBuilder while the clips played. `webHtmlElementStrategy:
-WebHtmlElementStrategy.fallback` puts an img element behind the fetch, and that
-one needs no header.
-
-Dart does time arithmetic on instants. `subtract(Duration(days: 1))` subtracts
-exactly 24 hours and lands next to midnight across a daylight saving change.
-Days are built from calendar parts: `DateTime(y, m, d + n)`.
-
-Flutter picks its own JDK, first the one from Android Studio and only then
-`JAVA_HOME`. To get rid of the JVM warnings during a build, set
-`flutter config --jdk-dir`.
-
-Without a granted permission the downloader shows no notification. It checks
-before every single one. Once the user has declined, the system stops showing
-the dialog and the call returns immediately.
-
-Individual files are missing upstream. A 403 on a thumbnail is normal. A whole
-package must not fail over one of them, otherwise the job disappears from the
-list and the download looks like it stopped.
-
-## Git
-
-- Commit messages are short, 250 characters at most. A subject line is often
-  the whole message. A body, if needed, says what was wrong and how you can
-  tell it is right now.
-- English. German only where the subject is a German string or text.
-- No `Co-Authored-By` trailer.
-- Commits are local. No `push`, no pull request, unless asked for.
-- No unrelated changes in the same commit.
-
-## Unclear requirements
-
-Ask instead of assuming. Two readings with very different effort are worth a
-question, and so is a request that contradicts the code.
+- Keep fixes, refactors and unrelated changes in separate local commits.
+  No push or pull request without a request. No `Co-Authored-By` trailer.
+  A commit message is the subject line alone, at most 250 characters. German is
+  allowed for the German text under discussion. Mention remaining failures in
+  the reply, not in the commit.
+- Use plain headings and factual prose. No em dashes, semicolons, rhetorical
+  contrasts, bold emphasis, emoji, slogans or dramatic conclusions. Keep
+  status tables and scorecards out of the README.
+- Reply in concise, natural German. Skip filler and tool narration. Keep
+  negations, qualifications, numbers and units exact. No invented abbreviations
+  or causal arrows. Quote commands, code and the decisive error line verbatim.
+  Use full sentences for warnings, irreversible actions and ordering that
+  could be misunderstood. Report only what you observed. Name untested areas.
