@@ -47,6 +47,8 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      // A daily backup has its own connection and both have to wait their turn.
+      await customStatement('PRAGMA busy_timeout = 5000');
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {

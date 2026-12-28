@@ -22,8 +22,13 @@ const _sectionKeys = {
   BackupSection.reminders: ['reminders'],
 };
 
-// How far this device got with its dictionary says nothing about another one.
-const _devicePrefix = 'index:';
+// How far this device got with its dictionary and where it puts its backups
+// says nothing about another one.
+const _devicePrefixes = ['index:', 'device:'];
+
+Expression<bool> _portable($SettingsTable t) => Expression.and([
+  for (final prefix in _devicePrefixes) t.key.like('$prefix%').not(),
+]);
 
 Set<BackupSection> sectionsIn(String text) {
   final backup = _parse(text);
@@ -67,6 +72,7 @@ String backupFileName(DateTime at) =>
 
 Future<String> exportBackup(
   AppDatabase db, {
+  DateTime? now,
   Set<BackupSection> sections = const {...BackupSection.values},
 }) async {
   Future<List<Map<String, dynamic>>> rows<T extends DataClass>(
@@ -84,7 +90,7 @@ Future<String> exportBackup(
 
   return jsonEncode({
     'schema': backupSchema,
-    'exportedAt': DateTime.now().toIso8601String(),
+    'exportedAt': (now ?? DateTime.now()).toIso8601String(),
     'cards': await rows(BackupSection.progress, db.select(db.cards).get),
     // Device-local autoincrement ID would collide on import.
     'reviews': await rows(
@@ -97,9 +103,7 @@ Future<String> exportBackup(
     'notes': await rows(BackupSection.notes, db.select(db.notes).get),
     'settings': await rows(
       BackupSection.settings,
-      (db.select(
-        db.settings,
-      )..where((t) => t.key.like('$_devicePrefix%').not())).get,
+      (db.select(db.settings)..where(_portable)).get,
     ),
     'variants': await rows(BackupSection.settings, db.select(db.variants).get),
     'reminders': await rows(
@@ -208,7 +212,7 @@ Future<ImportSummary> importBackup(
     BackupSection.settings,
     'settings',
     (r) => StoredSetting.fromJson(r, serializer: _exact),
-  )..removeWhere((s) => s.key.startsWith(_devicePrefix));
+  )..removeWhere((s) => _devicePrefixes.any(s.key.startsWith));
   final variants = rows(
     BackupSection.settings,
     'variants',
@@ -229,9 +233,7 @@ Future<ImportSummary> importBackup(
       if (want(BackupSection.notes)) await db.delete(db.notes).go();
       if (want(BackupSection.settings)) {
         await db.delete(db.variants).go();
-        await (db.delete(
-          db.settings,
-        )..where((t) => t.key.like('$_devicePrefix%').not())).go();
+        await (db.delete(db.settings)..where(_portable)).go();
       }
       if (want(BackupSection.reminders)) await db.delete(db.reminders).go();
     }

@@ -65,6 +65,11 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:exported="false" android:name=".PackageAction" />
+        <!-- Daily backup, see BackupJob.kt. -->
+        <service
+            android:name=".BackupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- background_downloader only works on iOS here. -->
         <service
             android:name="com.bbflight.background_downloader.UIDTJobService"

@@ -56,3 +56,19 @@ String humanInterval(DateTime due, DateTime now) {
   if (months < 11.5) return '${months.round()} Monate';
   return _amount(days / 365, 'Jahr', 'Jahre');
 }
+
+/// "heute um 9:05 Uhr", for something that happened not long ago.
+String whenDone(DateTime at, [DateTime? now]) {
+  final today = now ?? DateTime.now();
+  final days = DateTime.utc(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+  final day = switch (days) {
+    0 => 'heute',
+    1 => 'gestern',
+    _ => 'am ${at.day}.${at.month}.${at.year}',
+  };
+  return '$day um ${at.hour}:${'${at.minute}'.padLeft(2, '0')} Uhr';
+}

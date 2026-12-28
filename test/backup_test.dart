@@ -119,6 +119,24 @@ void main() {
     });
   });
 
+  test('a backup folder belongs to one device', () async {
+    const mine = StoredSetting(key: 'device:backup', value: {'folder': 'a'});
+    await db.into(db.settings).insert(mine);
+    final other = testDb();
+    addTearDown(other.close);
+    await other
+        .into(other.settings)
+        .insert(const StoredSetting(key: 'device:backup', value: 'fremd'));
+
+    expect(await exportBackup(db), isNot(contains('device:backup')));
+    final text = (await exportBackup(other)).replaceFirst(
+      '"settings":[',
+      '"settings":[{"key":"device:backup","value":"fremd"}',
+    );
+    await importBackup(db, text, ImportMode.replace);
+    expect((await db.select(db.settings).get()).single.value, mine.value);
+  });
+
   test('the due date survives to the microsecond', () async {
     await seed(db);
     final before = (await db.select(db.cards).get()).single;

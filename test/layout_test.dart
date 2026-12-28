@@ -12,10 +12,12 @@ import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/main.dart';
 import 'package:gebaerden/packages/manager.dart';
+import 'package:gebaerden/platform/folder.dart';
 import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
+import 'package:gebaerden/transfer/auto_backup.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/router.dart';
 import 'package:gebaerden/ui/shell.dart';
@@ -103,6 +105,15 @@ void main() {
             suspended: true,
           ),
         );
+    autoBackup = AutoBackup(db, const BackupFolder());
+    const plan = BackupPlan(
+      folder: 'content://ordner',
+      name: 'Sicherungen vom Vokabeltrainer',
+      failed: true,
+    );
+    await db
+        .into(db.settings)
+        .insert(StoredSetting(key: 'device:backup', value: plan.toJson()));
     await saveNote(db, 1, 'Erst schreiben, dann entschuldigen');
     await db
         .into(db.packages)
@@ -142,6 +153,7 @@ void main() {
   });
 
   tearDown(() async {
+    autoBackup = null;
     channels.remove();
     await db.close();
   });

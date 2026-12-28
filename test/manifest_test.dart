@@ -71,6 +71,28 @@ void main() {
     expect(manifest, contains('android:name=".PackageAction"'));
   });
 
+  test('a daily backup has its job', () {
+    expect(
+      manifest,
+      matches(
+        RegExp(
+          r'android:name="\.BackupJob"[^>]*'
+          r'android:permission="android\.permission\.BIND_JOB_SERVICE"',
+        ),
+      ),
+    );
+    // Nothing checks this name at build time.
+    expect(
+      File('android/app/src/main/kotlin/gg/prinz/gebaerden/BackupJob.kt')
+          .readAsStringSync(),
+      contains('"backgroundBackup"'),
+    );
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains("@pragma('vm:entry-point')\nFuture<void> backgroundBackup()"),
+    );
+  });
+
   test('notifications show a hand', () {
     // Android only keeps an outline, and our full icon is a filled disc.
     for (final path in [

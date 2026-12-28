@@ -15,8 +15,10 @@ import '../search/dictionary.dart';
 import '../settings.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
+import '../transfer/auto_backup.dart';
 import '../transfer/backup.dart';
 import '../util/text.dart';
+import '../util/time.dart';
 import 'live.dart';
 import 'offline_screen.dart';
 import 'tour.dart';
@@ -143,6 +145,10 @@ class _MoreScreenState extends State<MoreScreen> with LiveReload<MoreScreen> {
         const SectionLabel('Daten sichern'),
         const SizedBox(height: 8),
         _Backup(db: widget.db),
+        if (autoBackup case final backup?) ...[
+          const SizedBox(height: 16),
+          _AutoBackup(db: widget.db, backup: backup),
+        ],
         const SizedBox(height: 24),
 
         const SectionLabel('Verlauf'),
@@ -621,6 +627,97 @@ class _BackupState extends State<_Backup> {
         if (_note != null) ...[
           const SizedBox(height: 8),
           Text(_note!, style: TextStyle(fontSize: 12, color: c.fgMuted)),
+        ],
+      ],
+    );
+  }
+}
+
+class _AutoBackup extends StatefulWidget {
+  const _AutoBackup({required this.db, required this.backup});
+
+  final AppDatabase db;
+  final AutoBackup backup;
+
+  @override
+  State<_AutoBackup> createState() => _AutoBackupState();
+}
+
+// Background jobs write past this connection, so coming back reloads.
+class _AutoBackupState extends State<_AutoBackup> with LiveReload<_AutoBackup> {
+  BackupPlan? _plan;
+  var _failed = false;
+
+  @override
+  AppDatabase get db => widget.db;
+
+  @override
+  TableUpdateQuery get watched => TableUpdateQuery.onAllTables([db.settings]);
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  @override
+  Future<void> reload() async {
+    final plan = await widget.backup.read();
+    if (mounted) setState(() => _plan = plan);
+  }
+
+  Future<void> _run(Future<void> Function() change) async {
+    setState(() => _failed = false);
+    try {
+      await change();
+    } on Exception {
+      if (mounted) setState(() => _failed = true);
+    }
+    await reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final plan = _plan;
+    final failed = _failed || (plan?.failed ?? false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Switch(
+          label: 'Automatische Sicherung',
+          hint:
+              'Einmal täglich im Hintergrund. '
+              'Die letzten 7 Sicherungen werden gespeichert.',
+          value: plan != null,
+          onChanged: (on) =>
+              _run(on ? widget.backup.choose : widget.backup.stop),
+        ),
+        if (failed || plan?.at != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            failed
+                ? 'Die letzte Sicherung war nicht erfolgreich. '
+                      'Prüfe, ob noch Speicherplatz frei ist, oder '
+                      'wähle einen anderen Ordner aus.'
+                : 'Letzte Sicherung: ${whenDone(plan!.at!)}',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.5,
+              color: failed ? c.danger : c.fgMuted,
+            ),
+          ),
+        ],
+        if (plan != null) ...[
+          const SizedBox(height: 8),
+          AppButton(
+            label: plan.name == null
+                ? 'Ordner ändern'
+                : 'Ordner „${plan.name}“ ändern',
+            icon: Icons.folder_outlined,
+            onPressed: () => _run(widget.backup.choose),
+          ),
         ],
       ],
     );

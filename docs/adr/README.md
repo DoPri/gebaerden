@@ -19,3 +19,4 @@ Records of decisions that are expensive to reverse or frequently questioned. Eac
 - [0015 The container serves the app and the API on one origin](0015-container-one-origin.md)
 - [0016 The tour sits above the router](0016-tour-above-the-router.md)
 - [0017 One Android job per package](0017-one-job-per-package.md)
+- [0018 Automatic backup is a daily job](0018-backup-in-the-background.md)

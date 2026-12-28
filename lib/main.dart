@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +9,13 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'db/database.dart';
 import 'db/reminders.dart';
 import 'packages/manager.dart';
+import 'platform/folder.dart';
 import 'platform/network.dart';
 import 'platform/notify.dart';
 import 'search/corpus.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'transfer/auto_backup.dart';
 import 'ui/lists_screen.dart';
 import 'ui/router.dart';
 import 'ui/tour.dart';
@@ -33,6 +36,12 @@ Future<void> main() async {
   downloads = Downloads(db);
   await downloads.start();
 
+  final folder = platformFolder();
+  if (folder != null) {
+    autoBackup = AutoBackup(db, folder);
+    unawaited(autoBackup!.reschedule());
+  }
+
   final settings = AppSettings(db);
   await settings.load();
 
@@ -40,6 +49,21 @@ Future<void> main() async {
   await network.start();
 
   runApp(GebaerdenApp(db: db, settings: settings, network: network));
+}
+
+/// Started by BackupJob.kt in an engine of its own, next to an open app or
+/// without one.
+@pragma('vm:entry-point')
+Future<void> backgroundBackup() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  final database = AppDatabase();
+  try {
+    await AutoBackup(database, const BackupFolder()).save();
+  } finally {
+    await database.close();
+    await const MethodChannel('gg.prinz.gebaerden/backup').invokeMethod('done');
+  }
 }
 
 class GebaerdenApp extends StatefulWidget {

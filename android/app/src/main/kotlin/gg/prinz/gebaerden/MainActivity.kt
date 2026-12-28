@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        BackupFolder.register(messenger, applicationContext)
         MethodChannel(messenger, "gg.prinz.gebaerden/downloads").setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {

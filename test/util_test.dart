@@ -119,4 +119,12 @@ void main() {
       expect(humanInterval(now.add(const Duration(days: 350)), now), '1 Jahr');
     });
   });
+
+  test('a moment is named as people say it', () {
+    final now = DateTime(2026, 3, 30, 1);
+    expect(whenDone(DateTime(2026, 3, 30, 0, 5), now), 'heute um 0:05 Uhr');
+    // Clocks went forward that night, which has only 23 hours.
+    expect(whenDone(DateTime(2026, 3, 29, 23, 5), now), 'gestern um 23:05 Uhr');
+    expect(whenDone(DateTime(2026, 3, 28, 9), now), 'am 28.3.2026 um 9:00 Uhr');
+  });
 }
