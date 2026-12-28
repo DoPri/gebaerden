@@ -5,6 +5,7 @@ import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
+import 'package:gebaerden/db/notes.dart';
 import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/platform/notify.dart';
@@ -123,6 +124,33 @@ void main() {
     expect(find.textContaining('1 Wort importiert.'), findsOneWidget);
     expect((await db.select(db.cards).get()).single.entryId, 1);
     expect((await allLists(db)).map((l) => l.name), contains('Küche'));
+    await drain(tester);
+  });
+
+  testWidgets('importing only notes counts those', (tester) async {
+    final source = testDb();
+    addTearDown(source.close);
+    await saveNote(source, 1, 'Merkhilfe');
+    final file = File('${tmp.path}/sicherung.json')
+      ..writeAsStringSync(
+        await exportBackup(source, sections: {BackupSection.notes}),
+      );
+    channels.pick = file.path;
+    stubApi({'e0': null});
+
+    await open(tester);
+    for (final button in [
+      find.text('Importieren'),
+      find.text('Importieren').last,
+    ]) {
+      await tester.runAsync(() async {
+        await tester.tap(button);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('1 Notiz importiert.'), findsOneWidget);
     await drain(tester);
   });
 

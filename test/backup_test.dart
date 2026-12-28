@@ -463,6 +463,21 @@ void main() {
     expect(await listEntryIds(db, list.id), [2, 1]);
   });
 
+  test('merging takes over that a list went back to its default', () async {
+    final list = await createList(db, 'Küche');
+    final other = testDb();
+    addTearDown(other.close);
+    await importBackup(other, await exportBackup(db), ImportMode.merge);
+    await setListLimits(db, list.id, newPerDay: 5);
+
+    await clearListLimits(other, list.id);
+    await renameList(other, list.id, 'Neu');
+    await importBackup(db, await exportBackup(other), ImportMode.merge);
+
+    final merged = (await allLists(db)).firstWhere((l) => l.id == list.id);
+    expect((merged.name, merged.newPerDay), ('Neu', null));
+  });
+
   test('no reminder is left without its list', () async {
     const morning = Reminder(days: {1}, hour: 8, minute: 0);
     final mine = await createList(db, 'Meine');

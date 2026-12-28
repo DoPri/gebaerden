@@ -485,6 +485,20 @@ class _OfflineLink extends StatelessWidget {
   }
 }
 
+String _imported(ImportSummary summary) {
+  final parts = [
+    if (summary.cards > 0) count(summary.cards, 'Karte', 'Karten'),
+    if (summary.reviews > 0) count(summary.reviews, 'Antwort', 'Antworten'),
+    if (summary.lists > 0) count(summary.lists, 'Liste', 'Listen'),
+    if (summary.notes > 0) count(summary.notes, 'Notiz', 'Notizen'),
+  ];
+  if (parts.isEmpty) return 'Deine Auswahl wurde importiert.';
+  final last = parts.removeLast();
+  return parts.isEmpty
+      ? '$last importiert.'
+      : '${parts.join(', ')} und $last importiert.';
+}
+
 class _Backup extends StatefulWidget {
   const _Backup({required this.db});
 
@@ -570,10 +584,7 @@ class _BackupState extends State<_Backup> {
       );
       await settings.load();
       await syncReminders(widget.db, settings.directions);
-      var note =
-          '${count(summary.cards, 'Karte', 'Karten')}, '
-          '${count(summary.reviews, 'Antwort', 'Antworten')} und '
-          '${count(summary.lists, 'Liste', 'Listen')} importiert.';
+      var note = _imported(summary);
 
       // Restore entry metadata referenced by imported progress IDs.
       try {

@@ -52,11 +52,13 @@ class ImportSummary {
     required this.cards,
     required this.reviews,
     required this.lists,
+    required this.notes,
   });
 
   final int cards;
   final int reviews;
   final int lists;
+  final int notes;
 }
 
 // Default serializer rounds timestamps to ms, losing order precision.
@@ -243,7 +245,10 @@ Future<ImportSummary> importBackup(
     if (want(BackupSection.settings)) {
       await db.batch((b) {
         b.insertAllOnConflictUpdate(db.settings, settings);
-        b.insertAllOnConflictUpdate(db.variants, variants);
+        b.insertAllOnConflictUpdate(
+          db.variants,
+          variants.map((v) => v.toCompanion(false)),
+        );
       });
     }
     if (want(BackupSection.reminders)) {
@@ -268,6 +273,7 @@ Future<ImportSummary> importBackup(
     cards: cards.length,
     reviews: reviews.length,
     lists: lists.length,
+    notes: notes.length,
   );
 }
 
@@ -285,7 +291,11 @@ Future<void> _mergeLists(
   }
 
   await db.batch((b) {
-    b.insertAllOnConflictUpdate(db.lists, lists.where(wins));
+    // Passed as rows, drift would leave out a limit that was taken away.
+    b.insertAllOnConflictUpdate(
+      db.lists,
+      lists.where(wins).map((l) => l.toCompanion(false)),
+    );
     // A word that is already in its list keeps its place.
     b.insertAll(db.listItems, items, mode: InsertMode.insertOrIgnore);
   });
@@ -309,22 +319,26 @@ Future<void> _mergeCards(
   List<StoredCard> incoming,
   ImportMode mode,
 ) async {
-  if (mode == ImportMode.replace) {
-    await db.batch((b) => b.insertAllOnConflictUpdate(db.cards, incoming));
-    return;
-  }
+  Future<void> put(Iterable<StoredCard> cards) => db.batch(
+    (b) => b.insertAllOnConflictUpdate(
+      db.cards,
+      cards.map((c) => c.toCompanion(false)),
+    ),
+  );
+  if (mode == ImportMode.replace) return put(incoming);
 
   final local = {for (final c in await db.select(db.cards).get()) c.id: c};
-  final winners = incoming.where((card) {
-    final here = local[card.id];
-    if (here == null) return true;
-    // More reps wins; tie goes to later review.
-    if (card.reps != here.reps) return card.reps > here.reps;
-    final a = card.lastReview?.millisecondsSinceEpoch ?? 0;
-    final b = here.lastReview?.millisecondsSinceEpoch ?? 0;
-    return a > b;
-  }).toList();
-  await db.batch((b) => b.insertAllOnConflictUpdate(db.cards, winners));
+  await put(
+    incoming.where((card) {
+      final here = local[card.id];
+      if (here == null) return true;
+      // More reps wins; tie goes to later review.
+      if (card.reps != here.reps) return card.reps > here.reps;
+      final a = card.lastReview?.millisecondsSinceEpoch ?? 0;
+      final b = here.lastReview?.millisecondsSinceEpoch ?? 0;
+      return a > b;
+    }),
+  );
 }
 
 String _reviewKey(StoredReview r) =>
