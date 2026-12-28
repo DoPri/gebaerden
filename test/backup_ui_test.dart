@@ -12,6 +12,7 @@ import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/more_screen.dart';
+import 'package:gebaerden/ui/widgets/pieces.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +51,19 @@ void main() {
     await tester.ensureVisible(find.text('Exportieren'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('export and import share one row', (tester) async {
+    await open(tester);
+    Rect button(String label) => tester.getRect(
+      find.ancestor(of: find.text(label), matching: find.byType(AppButton)),
+    );
+    final (left, right) = (button('Exportieren'), button('Importieren'));
+
+    expect((left.top, left.size), (right.top, right.size));
+    expect((left.left, right.right), (16, 800 - 16));
+    expect(right.left - left.right, 8);
+    await drain(tester);
+  });
 
   testWidgets('exporting hands a file to the share sheet', (tester) async {
     await cacheEntries(db, [

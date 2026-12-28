@@ -686,19 +686,22 @@ class _BackupState extends State<_Backup> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: [
-            AppButton(
-              label: 'Exportieren',
-              icon: Icons.upload_outlined,
-              onPressed: _busy ? null : _export,
+            Expanded(
+              child: AppButton(
+                label: 'Exportieren',
+                icon: Icons.upload_outlined,
+                onPressed: _busy ? null : _export,
+              ),
             ),
-            AppButton(
-              label: 'Importieren',
-              icon: Icons.download_outlined,
-              onPressed: _busy ? null : _import,
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppButton(
+                label: 'Importieren',
+                icon: Icons.download_outlined,
+                onPressed: _busy ? null : _import,
+              ),
             ),
           ],
         ),
