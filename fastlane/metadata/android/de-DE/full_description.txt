@@ -1,6 +1,6 @@
 Gebärdensprache lernen mit Videos, Wörterbuch und Vokabeltrainer. DGS Lernen ist eine schlichte, werbefreie und quelloffene App für Deutsche Gebärdensprache (DGS), umgangssprachlich auch Zeichensprache genannt. Die Gebärdenvideos kommen aus dem offenen Wörterbuch SignDict.
 
-Kein Konto, kein Abo, keine Werbung, keine Tracker. Dein Fortschritt bleibt auf dem Gerät und lässt sich als Datei sichern und auf ein anderes Gerät übertragen.
+Kein Konto, kein Abo, keine Werbung, keine Tracker. Dein Fortschritt bleibt auf dem Gerät und lässt sich exportieren und auf ein anderes Gerät übertragen. Auf Wunsch sichert die App deinen Fortschritt automatisch einmal täglich.
 
 <b>Für wen die App gedacht ist</b>
 Anfänger, die zum ersten Mal Gebärdensprache lernen. Fang mit dem Fingeralphabet an, nimm eine Themenliste wie Begrüßung oder Familie und überlass die Einteilung dem Trainer.
@@ -12,19 +12,19 @@ Gehörlose und schwerhörige Menschen und ihr Umfeld, die ein Wort oder eine reg
 Alle, die aus Interesse Gebärden lernen, unterwegs im Zug oder ganz ohne Netz.
 
 <b>Wörterbuch der Deutschen Gebärdensprache</b>
-Suche in Tausenden Gebärden, Blättern im Alphabet, verwandte Gebärden und eine Zufallsgebärde zum Stöbern. Zu vielen Wörtern gibt es mehrere regionale Varianten. Du siehst alle und legst fest, welche der Trainer abfragt.
+Suche in Tausenden Gebärden, Blättern im Alphabet, verwandte Gebärden und eine Zufallsgebärde zum Stöbern. Zu vielen Wörtern gibt es mehrere regionale Varianten. Du siehst alle, vergleichst zwei nebeneinander und legst fest, welche der Trainer abfragt.
 
 <b>Videos in deinem Tempo</b>
-Zeitlupe bis 0,25x, Endlosschleife, Spiegeln für Linkshänder und Bild-für-Bild-Steuerung. Rechteinhaber und Lizenz stehen unter jedem Video.
+Zeitlupe bis 0,25x, Endlosschleife für das ganze Video oder nur einen Abschnitt, Spiegeln für Linkshänder und Bild-für-Bild-Steuerung. Rechteinhaber und Lizenz stehen unter jedem Video.
 
 <b>Vokabeltrainer</b>
-Spaced Repetition mit FSRS, dem gleichen Algorithmus, den auch Anki nutzt. Drei Abfragearten: Selbsteinschätzung, Multiple Choice oder freies Eintippen. Die Richtung wählst du frei: Gebärde nach Wort, Wort nach Gebärde oder beides gemischt. Dazu Tageslimits für neue Karten und Wiederholungen sowie eine Statistik über deinen aktuellen Streak, gelernte Karten und anstehende Wiederholungen.
+Spaced Repetition mit FSRS, dem gleichen Algorithmus, den auch Anki nutzt. Drei Abfragearten: Selbsteinschätzung, Multiple Choice oder freies Eintippen. Die Richtung wählst du frei: Gebärde nach Wort, Wort nach Gebärde oder beides gemischt. Dazu Tageslimits, eine Statistik und ein Lernkalender für das ganze Jahr. Schwierige Gebärden findest du gesammelt an einem Ort, und vor dem Kurs übst du eine Liste frei, ohne deinen Lernplan zu ändern. Eselsbrücken kannst du dir dazu notieren.
 
 <b>Fingeralphabet und Zahlen</b>
 Alle Handformen von A bis Z inklusive Umlauten sowie die Zahlen von 0 bis 20. Im Buchstabiermodus zeigt die App ein Wort Zeichen für Zeichen und du tippst, was du gelesen hast. Das Fingeralphabet lässt sich getrennt von den Gebärden üben.
 
 <b>Eigene Listen</b>
-Vorgefertigte Einstiegsthemen: Begrüßung, Familie, Farben, Essen und Trinken, Zeit, Wochentage, Gefühle und Unterwegs. Dazu eigene Listen und eine "Kenne ich schon"-Liste, deren Wörter aus dem Trainer verschwinden.
+Fertige Themen von Begrüßung, Familie und Farben bis Kita, Schule, Arztpraxis, Pflege und Notfall. Dazu eigene Listen und eine "Kenne ich schon"-Liste, deren Wörter aus dem Trainer verschwinden.
 
 <b>Erinnerungen</b>
 Eigene Erinnerungen pro Liste, an frei gewählten Wochentagen und ungefähr zur gewünschten Uhrzeit.

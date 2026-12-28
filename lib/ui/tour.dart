@@ -114,8 +114,8 @@ const tourSteps = <TourStep>[
     body:
         'So sieht eine Gebärde aus. Unter dem Video stellst du Tempo und '
         'Endlosschleife ein, gehst Bild für Bild vor und zurück, spiegelst '
-        'die Aufnahme oder öffnest das Vollbild. Gibt es mehrere Aufnahmen zu '
-        'einem Wort, stehen sie darunter zur Wahl.',
+        'die Aufnahme, wiederholst einen Abschnitt oder öffnest das Vollbild. '
+        'Gibt es mehrere Aufnahmen zu einem Wort, stehen sie darunter zur Wahl.',
   ),
   TourStep(
     place: TourPlace.learn,
