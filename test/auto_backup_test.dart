@@ -217,6 +217,18 @@ void main() {
     expect(folder.files.values.single, contains('Neu'));
   });
 
+  test('a folder that comes back needs no news to be fine again', () async {
+    await backup.choose();
+    folder.gone = true;
+    await backup.save();
+    expect((await plan())!.failed, isTrue);
+
+    folder.gone = false;
+    await backup.save();
+    expect((await plan())!.failed, isFalse);
+    expect(folder.files, hasLength(1));
+  });
+
   test('a full disk keeps an older good file and leaves no scraps', () async {
     await change('Gut');
     await backup.choose();
@@ -251,6 +263,32 @@ void main() {
     folder.unstick();
     await run;
     expect(await plan(), isNull);
+  });
+
+  test('a run for an old folder does not undo another choice', () async {
+    await backup.choose();
+    await change('Neu');
+    folder.stuck = true;
+    final run = backup.save();
+    await pumpEventQueue();
+    folder
+      ..stuck = false
+      ..picked = 'tree/karte';
+    await backup.choose();
+    folder.unstick();
+    await run;
+    expect((await plan())!.folder, 'tree/karte');
+    expect((await plan())!.files.values.single, startsWith('tree/karte/'));
+  });
+
+  test('a folder that does not answer leaves an old one in place', () async {
+    await backup.choose();
+    folder
+      ..gone = true
+      ..picked = 'tree/weg';
+    await expectLater(backup.choose(), throwsA(isA<PlatformException>()));
+    expect(folder.released, isEmpty);
+    expect((await plan())!.folder, 'tree/dgs');
   });
 
   test('a stopped job is arranged again, but only with a folder', () async {

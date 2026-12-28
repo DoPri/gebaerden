@@ -29,7 +29,7 @@ class BackupPlan {
     name: json['name'] as String?,
     files: (json['files'] as Map).cast<String, String>(),
     stale: (json['stale'] as List).cast<String>(),
-    mark: json['mark'] as int?,
+    mark: (json['mark'] as num?)?.toInt(),
     at: DateTime.tryParse('${json['at']}'),
     failed: json['failed'] == true,
   );
@@ -122,7 +122,6 @@ class AutoBackup {
     if (folder == null) return false;
 
     final old = await read();
-    if (old != null && old.folder != folder) await _release(old);
     final plan = BackupPlan(
       folder: folder,
       name: await _folder.name(folder),
@@ -131,6 +130,7 @@ class AutoBackup {
     await _db
         .into(_db.settings)
         .insertOnConflictUpdate(StoredSetting(key: _key, value: plan.toJson()));
+    if (old != null && old.folder != folder) await _release(old);
     await save();
     await _folder.schedule();
     return true;
@@ -166,7 +166,10 @@ class AutoBackup {
       final text = await exportBackup(_db, now: now);
       final mark = _fingerprint(text.replaceFirst(now.toIso8601String(), ''));
       plan = await _clear(plan);
-      if (mark == plan.mark && await _exists(plan.files.values.last)) return;
+      if (mark == plan.mark && await _exists(plan.files.values.last)) {
+        if (plan.failed) await _store(plan.copyWith(failed: false));
+        return;
+      }
 
       // A run can end at any moment, so its last good file stays until another
       // one is complete, and an unfinished one is known beforehand.
@@ -188,13 +191,14 @@ class AutoBackup {
     }
   }
 
-  /// Only an update, or a run would bring back what was switched off meanwhile.
-  Future<BackupPlan> _store(BackupPlan plan) async {
+  /// Leaves a folder alone that was chosen or switched off during a run.
+  Future<BackupPlan> _store(BackupPlan plan) => _db.transaction(() async {
+    if ((await read())?.folder != plan.folder) return plan;
     await (_db.update(_db.settings)..where((t) => t.key.equals(_key))).write(
       SettingsCompanion(value: Value(plan.toJson())),
     );
     return plan;
-  }
+  });
 
   Future<BackupPlan> _clear(BackupPlan plan) async {
     if (plan.stale.isEmpty) return plan;
