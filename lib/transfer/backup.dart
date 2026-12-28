@@ -12,11 +12,12 @@ const backupSchema = 'signdict-trainer/v2';
 
 enum ImportMode { replace, merge }
 
-enum BackupSection { lists, progress, settings, reminders }
+enum BackupSection { lists, progress, notes, settings, reminders }
 
 const _sectionKeys = {
   BackupSection.lists: ['lists', 'listItems'],
   BackupSection.progress: ['cards', 'reviews'],
+  BackupSection.notes: ['notes'],
   BackupSection.settings: ['settings', 'variants'],
   BackupSection.reminders: ['reminders'],
 };
@@ -93,6 +94,7 @@ Future<String> exportBackup(
     ),
     'lists': await rows(BackupSection.lists, db.select(db.lists).get),
     'listItems': await rows(BackupSection.lists, db.select(db.listItems).get),
+    'notes': await rows(BackupSection.notes, db.select(db.notes).get),
     'settings': await rows(
       BackupSection.settings,
       (db.select(
@@ -197,6 +199,11 @@ Future<ImportSummary> importBackup(
     'listItems',
     (r) => StoredListItem.fromJson(r, serializer: _exact),
   );
+  final notes = rows(
+    BackupSection.notes,
+    'notes',
+    (r) => StoredNote.fromJson(r, serializer: _exact),
+  );
   final settings = rows(
     BackupSection.settings,
     'settings',
@@ -219,6 +226,7 @@ Future<ImportSummary> importBackup(
         await db.delete(db.listItems).go();
         await db.delete(db.lists).go();
       }
+      if (want(BackupSection.notes)) await db.delete(db.notes).go();
       if (want(BackupSection.settings)) {
         await db.delete(db.variants).go();
         await (db.delete(
@@ -229,6 +237,7 @@ Future<ImportSummary> importBackup(
     }
 
     if (want(BackupSection.lists)) await _mergeLists(db, lists, items);
+    if (want(BackupSection.notes)) await _mergeNotes(db, notes);
     if (want(BackupSection.settings)) {
       await db.batch((b) {
         b.insertAllOnConflictUpdate(db.settings, settings);
@@ -278,6 +287,19 @@ Future<void> _mergeLists(
     // A word that is already in its list keeps its place.
     b.insertAll(db.listItems, items, mode: InsertMode.insertOrIgnore);
   });
+}
+
+/// A later text wins. After a replace there is nothing left to compare with.
+Future<void> _mergeNotes(AppDatabase db, List<StoredNote> incoming) async {
+  final local = {
+    for (final n in await db.select(db.notes).get()) n.entryId: n.updatedAt,
+  };
+  await db.batch(
+    (b) => b.insertAllOnConflictUpdate(
+      db.notes,
+      incoming.where((n) => local[n.entryId]?.isBefore(n.updatedAt) ?? true),
+    ),
+  );
 }
 
 Future<void> _mergeCards(
@@ -365,6 +387,7 @@ Future<List<int>> missingEntryIds(AppDatabase db) async {
   final wanted = <int>{
     ...(await db.select(db.cards).get()).map((c) => c.entryId),
     ...(await db.select(db.listItems).get()).map((i) => i.entryId),
+    ...(await db.select(db.notes).get()).map((n) => n.entryId),
   };
   if (wanted.isEmpty) return [];
 

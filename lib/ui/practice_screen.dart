@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
+import '../db/notes.dart';
 import '../db/repo.dart';
 import '../media/variants.dart';
 import '../settings.dart';
@@ -47,6 +48,7 @@ class PracticeScreen extends StatefulWidget {
 class _PracticeScreenState extends State<PracticeScreen> {
   Map<int, CachedEntry> _entries = {};
   Map<int, ApiVideo> _videos = {};
+  Map<int, String> _notes = {};
   List<CachedEntry> _pool = [];
   List<StoredCard>? _queue;
   var _total = 0;
@@ -66,12 +68,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
       {for (final card in cards) card.entryId}.toList(),
     )).where((e) => e.hasVideo).toList();
     final videos = await preferredVideos(widget.db, rows);
+    final notes = await getNotes(widget.db, [for (final row in rows) row.id]);
     final pool = await answerPool(widget.db, rows);
     if (!mounted) return;
 
     setState(() {
       _entries = {for (final row in rows) row.id: row};
       _videos = videos;
+      _notes = notes;
       _pool = pool;
       _queue = shuffled(cards.where((c) => _entries.containsKey(c.entryId)));
       _total = _queue!.length;
@@ -139,6 +143,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 entry: entry,
                 card: card,
                 video: _videos[entry.id],
+                note: _notes[entry.id],
                 pool: _pool,
                 onAnswer: _answer,
                 practice: true,

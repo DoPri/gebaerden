@@ -220,6 +220,77 @@ Future<bool?> confirmDelete(BuildContext context, String title, String body) {
   );
 }
 
+Future<String?> askText(
+  BuildContext context,
+  String title,
+  String initial, {
+  String? hint,
+  int lines = 1,
+}) {
+  return showDialog<String>(
+    context: context,
+    // A tap beside this dialog must not throw away a longer text.
+    barrierDismissible: lines == 1,
+    builder: (context) =>
+        _AskDialog(title: title, initial: initial, hint: hint, lines: lines),
+  );
+}
+
+// State owns controller to outlive dialog dismiss animation.
+class _AskDialog extends StatefulWidget {
+  const _AskDialog({
+    required this.title,
+    required this.initial,
+    required this.hint,
+    required this.lines,
+  });
+
+  final String title;
+  final String initial;
+  final String? hint;
+  final int lines;
+
+  @override
+  State<_AskDialog> createState() => _AskDialogState();
+}
+
+class _AskDialogState extends State<_AskDialog> {
+  late final _field = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: context.colors.surface,
+      scrollable: true,
+      title: Text(widget.title),
+      content: TextField(
+        controller: _field,
+        autofocus: true,
+        minLines: widget.lines,
+        maxLines: widget.lines == 1 ? 1 : 8,
+        decoration: InputDecoration(hintText: widget.hint),
+        onSubmitted: (value) => Navigator.pop(context, value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Abbrechen'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _field.text),
+          child: const Text('Speichern'),
+        ),
+      ],
+    );
+  }
+}
+
 /// A pushed screen: a bar with a way back and a body clear of any cutout.
 class DetailScaffold extends StatelessWidget {
   const DetailScaffold({

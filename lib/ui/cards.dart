@@ -41,6 +41,7 @@ class CardProps {
     required this.video,
     required this.pool,
     required this.onAnswer,
+    this.note,
     this.practice = false,
   });
 
@@ -50,6 +51,7 @@ class CardProps {
   final ApiVideo? video;
   final List<CachedEntry> pool;
   final void Function(f.Rating) onAnswer;
+  final String? note;
 
   /// Without a schedule behind it only knowing or not knowing counts.
   final bool practice;
@@ -132,6 +134,18 @@ class _SelfRatedCardState extends State<SelfRatedCard> {
                     controls: false,
                   ),
               ],
+              if (_revealed && p.note != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: Text(
+                    p.note!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      height: 1.5,
+                      color: context.colors.fgMuted,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

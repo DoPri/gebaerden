@@ -347,7 +347,7 @@ class _ListScreenState extends State<ListScreen> {
   Future<void> _rename() async {
     final list = _list;
     if (list == null) return;
-    final name = await _ask(context, 'Liste umbenennen', list.name);
+    final name = await askText(context, 'Liste umbenennen', list.name);
     if (name == null) return;
     await renameList(widget.db, widget.id, name);
     await _load();
@@ -476,57 +476,6 @@ class _ListScreenState extends State<ListScreen> {
             'füge sie zu einer Liste hinzu.',
           ),
         ],
-      ],
-    );
-  }
-}
-
-Future<String?> _ask(BuildContext context, String title, String initial) {
-  return showDialog<String>(
-    context: context,
-    builder: (context) => _AskDialog(title: title, initial: initial),
-  );
-}
-
-// State owns controller to outlive dialog dismiss animation.
-class _AskDialog extends StatefulWidget {
-  const _AskDialog({required this.title, required this.initial});
-
-  final String title;
-  final String initial;
-
-  @override
-  State<_AskDialog> createState() => _AskDialogState();
-}
-
-class _AskDialogState extends State<_AskDialog> {
-  late final _field = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: context.colors.surface,
-      title: Text(widget.title),
-      content: TextField(
-        controller: _field,
-        autofocus: true,
-        onSubmitted: (value) => Navigator.pop(context, value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, _field.text),
-          child: const Text('Speichern'),
-        ),
       ],
     );
   }

@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
+import 'package:gebaerden/db/notes.dart';
 
 /// Tests migrations across multiple schema versions from v1.
 void main() {
@@ -21,6 +22,7 @@ void main() {
     await old.customStatement('ALTER TABLE lists DROP COLUMN new_per_day');
     await old.customStatement('ALTER TABLE lists DROP COLUMN review_per_day');
     await old.customStatement('DROP TABLE reminders');
+    await old.customStatement('DROP TABLE notes');
     await old.batch(
       (b) => b.insertAll(old.settings, const [
         StoredSetting(key: 'reminders', value: '1234567 19:00'),
@@ -54,6 +56,30 @@ void main() {
     expect(list.newPerDay, isNull);
     expect(list.reviewPerDay, isNull);
     expect((await db.select(db.settings).get()).single.key, 'newPerDay');
+  });
+
+  test('a version before notes gains them and keeps its rows', () async {
+    // Opened once, a file is at its current version. This takes it back by one.
+    final last = AppDatabase(NativeDatabase(file));
+    await last
+        .into(last.reminders)
+        .insert(
+          RemindersCompanion.insert(
+            listId: 'kueche',
+            days: '1',
+            hour: 8,
+            minute: 0,
+          ),
+        );
+    await last.customStatement('DROP TABLE notes');
+    await last.customStatement('PRAGMA user_version = 3');
+    await last.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    await saveNote(db, 1, 'Merkhilfe');
+    expect(await getNote(db, 1), 'Merkhilfe');
+    expect(await db.select(db.reminders).get(), hasLength(1));
   });
 
   test('the global reminder goes, its table takes over', () async {

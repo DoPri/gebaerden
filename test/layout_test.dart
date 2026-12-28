@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
+import 'package:gebaerden/db/notes.dart';
 import 'package:gebaerden/db/recent.dart';
 import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
@@ -102,6 +103,7 @@ void main() {
             suspended: true,
           ),
         );
+    await saveNote(db, 1, 'Erst schreiben, dann entschuldigen');
     await db
         .into(db.packages)
         .insert(

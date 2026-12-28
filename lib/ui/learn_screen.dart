@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../db/lists.dart';
+import '../db/notes.dart';
 import '../db/repo.dart';
 import '../media/variants.dart';
 import '../settings.dart';
@@ -58,6 +59,7 @@ class _LearnScreenState extends State<LearnScreen>
   List<StoredCard> _queue = [];
   Map<int, CachedEntry> _entries = {};
   Map<int, ApiVideo> _videos = {};
+  Map<int, String> _notes = {};
   List<CachedEntry> _pool = [];
   List<StoredList> _lists = [];
   var _seen = 0;
@@ -185,12 +187,14 @@ class _LearnScreenState extends State<LearnScreen>
     );
     final videos = await preferredVideos(widget.db, rows);
 
+    final notes = await getNotes(widget.db, [for (final row in rows) row.id]);
     final pool = await answerPool(widget.db, rows);
 
     if (!mounted) return;
     setState(() {
       _entries = {for (final row in rows) row.id: row};
       _videos = videos;
+      _notes = notes;
       _pool = pool;
       _queue = deck.cards;
       _seen = 0;
@@ -454,6 +458,7 @@ class _LearnScreenState extends State<LearnScreen>
       entry: entry,
       card: card,
       video: _videos[entry.id],
+      note: _notes[entry.id],
       pool: _pool,
       onAnswer: _answer,
     );

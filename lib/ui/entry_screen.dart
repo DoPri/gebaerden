@@ -11,6 +11,7 @@ import '../packages/manager.dart';
 import '../search/dictionary.dart';
 import '../theme.dart';
 import 'widgets/list_picker.dart';
+import 'widgets/note_panel.dart';
 import 'widgets/pieces.dart';
 import 'widgets/sign_video.dart';
 import 'widgets/variant_list.dart';
@@ -152,6 +153,8 @@ class _EntryScreenState extends State<EntryScreen> {
                 ),
               ),
             ],
+            const HairLine(),
+            NotePanel(db: widget.db, entry: entry),
             if (entry.hasVideo && downloadsAvailable) ...[
               const HairLine(),
               Padding(

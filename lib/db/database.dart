@@ -30,6 +30,7 @@ final _web = DriftWebOptions(
     Settings,
     Recents,
     Variants,
+    Notes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -40,7 +41,7 @@ class AppDatabase extends _$AppDatabase {
       AppDatabase(driftDatabase(name: 'gebaerden_test', web: _web));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -59,6 +60,7 @@ class AppDatabase extends _$AppDatabase {
           settings,
         )..where((t) => t.key.isIn(const ['reminders', 'reminderAt']))).go();
       }
+      if (from < 4) await m.createTable(notes);
     },
     onCreate: (m) async {
       await m.createAll();

@@ -5,6 +5,7 @@ import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
+import 'package:gebaerden/db/notes.dart';
 import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/media/variants.dart';
@@ -69,6 +70,53 @@ void main() {
     final settings = await fresh.select(fresh.settings).get();
     expect(settings.firstWhere((s) => s.key == 'newPerDay').value, 7);
     expect(await fresh.select(fresh.variants).get(), hasLength(1));
+  });
+
+  group('notes', () {
+    Future<void> put(AppDatabase target, String body, DateTime at) => target
+        .into(target.notes)
+        .insertOnConflictUpdate(
+          StoredNote(entryId: 1, body: body, updatedAt: at),
+        );
+
+    test('merging keeps a later text, whichever side has it', () async {
+      final other = testDb();
+      addTearDown(other.close);
+      await put(db, 'alt', DateTime(2026, 5));
+      await put(other, 'neu', DateTime(2026, 6));
+
+      await importBackup(db, await exportBackup(other), ImportMode.merge);
+      expect(await getNote(db, 1), 'neu');
+
+      await put(db, 'am neuesten', DateTime(2026, 7));
+      await importBackup(db, await exportBackup(other), ImportMode.merge);
+      expect(await getNote(db, 1), 'am neuesten');
+
+      await importBackup(db, await exportBackup(other), ImportMode.replace);
+      expect(await getNote(db, 1), 'neu');
+    });
+
+    test('a file without notes leaves existing ones alone', () async {
+      await saveNote(db, 1, 'bleibt');
+      final other = testDb();
+      addTearDown(other.close);
+      await seed(other);
+      final text = await exportBackup(other);
+      expect(sectionsIn(text), isNot(contains(BackupSection.notes)));
+
+      await importBackup(
+        db,
+        text,
+        ImportMode.replace,
+        sections: sectionsIn(text),
+      );
+      expect(await getNote(db, 1), 'bleibt');
+    });
+
+    test('a word behind a note is fetched again', () async {
+      await saveNote(db, 77, 'Notiz');
+      expect(await missingEntryIds(db), [77]);
+    });
   });
 
   test('the due date survives to the microsecond', () async {

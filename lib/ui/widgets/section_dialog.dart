@@ -7,6 +7,7 @@ import 'pieces.dart';
 const sectionNames = {
   BackupSection.lists: 'Listen und Wörter',
   BackupSection.progress: 'Lernstand und Verlauf',
+  BackupSection.notes: 'Notizen',
   BackupSection.settings: 'Einstellungen',
   BackupSection.reminders: 'Erinnerungen',
 };
