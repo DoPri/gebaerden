@@ -202,6 +202,9 @@ ThemeData appTheme(Brightness brightness, [int accent = defaultAccent]) {
 
   return ThemeData(
     brightness: brightness,
+    // Desktop browsers would shrink buttons below 48 px.
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
     scaffoldBackgroundColor: c.bg,
     typography: typography,
     // Override default AppBar overlay style to match app theme.

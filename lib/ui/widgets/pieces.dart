@@ -438,14 +438,16 @@ class NumberField extends StatefulWidget {
 class _NumberFieldState extends State<NumberField> {
   late final _text = TextEditingController(text: '${widget.value}');
 
+  /// Typed numbers that have not come back as [NumberField.value] yet.
+  final _typed = <int>{};
+
   @override
   void didUpdateWidget(NumberField old) {
     super.didUpdateWidget(old);
-    // Only a change from outside. Typing already shows its own value.
+    if (widget.value == int.tryParse(_text.text)) return _typed.clear();
     if (widget.value == old.value) return;
-    if (widget.value != int.tryParse(_text.text)) {
-      _text.text = '${widget.value}';
-    }
+    // Only a change from outside. Typing already shows its own value.
+    if (!_typed.remove(widget.value)) _text.text = '${widget.value}';
   }
 
   @override
@@ -471,7 +473,9 @@ class _NumberFieldState extends State<NumberField> {
             decoration: const InputDecoration(isDense: true),
             onChanged: (raw) {
               final parsed = int.tryParse(raw);
-              if (parsed != null && parsed >= 0) widget.onChanged(parsed);
+              if (parsed == null || parsed < 0) return;
+              _typed.add(parsed);
+              widget.onChanged(parsed);
             },
           ),
         ),

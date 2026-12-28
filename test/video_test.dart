@@ -139,6 +139,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('controls are as large in a browser as on a phone', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await open(tester);
+    final size = tester.getSize(
+      find.ancestor(
+        of: find.byIcon(Icons.fullscreen),
+        matching: find.byType(IconButton),
+      ),
+    );
+    debugDefaultTargetPlatformOverride = null;
+
+    expect(size, const Size(48, 48));
+  });
+
   testWidgets('controls share one line in a browser', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await open(tester);

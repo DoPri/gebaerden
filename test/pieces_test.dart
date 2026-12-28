@@ -130,6 +130,44 @@ void main() {
     });
   });
 
+  testWidgets('typing on is not undone by a value that arrives late', (
+    tester,
+  ) async {
+    var stored = 200;
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      await harness(
+        db,
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return NumberField(
+              label: 'Neue Karten',
+              value: stored,
+              onChanged: (_) {},
+            );
+          },
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    String shown() => tester.widget<TextField>(field).controller!.text;
+
+    await tester.enterText(field, '3');
+    await tester.enterText(field, '35');
+    rebuild(() => stored = 3);
+    await tester.pump();
+    expect(shown(), '35');
+    rebuild(() => stored = 35);
+    await tester.pump();
+    expect(shown(), '35');
+
+    // A change from outside still arrives, even to a number typed before.
+    rebuild(() => stored = 3);
+    await tester.pump();
+    expect(shown(), '3');
+  });
+
   test('a stored thumbnail wins over the url', () async {
     final file = File('${tmp.path}/951.jpg')..writeAsBytesSync(onePixelPng);
     final rows = await cacheEntries(db, [
