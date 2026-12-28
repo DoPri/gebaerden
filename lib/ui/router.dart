@@ -2,8 +2,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
+import '../db/lists.dart';
 import '../packages/manager.dart';
 import '../srs/charset.dart';
+import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'charset_screen.dart';
 import 'dictionary_screen.dart';
@@ -12,6 +14,7 @@ import 'learn_screen.dart';
 import 'lists_screen.dart';
 import 'more_screen.dart';
 import 'offline_screen.dart';
+import 'practice_screen.dart';
 import 'shell.dart';
 import 'widgets/pieces.dart';
 
@@ -41,6 +44,21 @@ GoRouter buildRouter(AppDatabase db) {
         path: '/listen/:id',
         builder: (_, state) =>
             ListScreen(db: db, id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootKey,
+        path: '/listen/:id/ueben',
+        builder: (_, state) => PracticeScreen(
+          db: db,
+          deal: (directions) async => [
+            for (final id in await listEntryIds(
+              db,
+              state.pathParameters['id']!,
+            ))
+              for (final direction in directions)
+                newCard(id, direction, DateTime.now()),
+          ],
+        ),
       ),
       GoRoute(
         parentNavigatorKey: rootKey,

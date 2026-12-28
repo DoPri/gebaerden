@@ -192,6 +192,7 @@ void main() {
         '/lernen?liste=LISTE',
         '/listen',
         '/listen/LISTE',
+        '/listen/LISTE/ueben',
         '/mehr',
         '/offline',
         '/eintrag/1',

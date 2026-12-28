@@ -4,6 +4,7 @@ import 'package:fsrs/fsrs.dart' as f;
 import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
+import '../settings.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
 import '../util/text.dart';
@@ -16,6 +17,8 @@ const _labels = {
   f.Rating.good: 'Gut',
   f.Rating.easy: 'Leicht',
 };
+
+const _practiceLabels = {f.Rating.again: 'Nochmal', f.Rating.good: 'Gewusst'};
 
 final _random = Random();
 
@@ -38,6 +41,7 @@ class CardProps {
     required this.video,
     required this.pool,
     required this.onAnswer,
+    this.practice = false,
   });
 
   final AppDatabase db;
@@ -46,7 +50,33 @@ class CardProps {
   final ApiVideo? video;
   final List<CachedEntry> pool;
   final void Function(f.Rating) onAnswer;
+
+  /// Without a schedule behind it only knowing or not knowing counts.
+  final bool practice;
 }
+
+/// Wrong answers to choose from, for a round that is too small to have its own.
+Future<List<CachedEntry>> answerPool(
+  AppDatabase db,
+  List<CachedEntry> rows,
+) async => rows.length >= 12
+    ? rows
+    : await (db.select(db.entries)
+            ..where((t) => t.hasVideo.equals(true))
+            ..limit(60))
+          .get();
+
+/// Production direction lacks written options, so it is always rated by hand.
+Widget questionCard(CardProps props, ReviewMode mode, {required Key key}) =>
+    switch (mode) {
+      _ when props.card.direction == Direction.production => SelfRatedCard(
+        props,
+        key: key,
+      ),
+      ReviewMode.self => SelfRatedCard(props, key: key),
+      ReviewMode.choice => ChoiceCard(props, key: key),
+      ReviewMode.typing => TypingCard(props, key: key),
+    };
 
 class SelfRatedCard extends StatefulWidget {
   const SelfRatedCard(this.props, {super.key});
@@ -70,7 +100,8 @@ class _SelfRatedCardState extends State<SelfRatedCard> {
   Widget build(BuildContext context) {
     final p = widget.props;
     final recognition = p.card.direction == Direction.recognition;
-    final intervals = previewIntervals(p.card);
+    final offered = p.practice ? _practiceLabels : _labels;
+    final intervals = p.practice ? null : previewIntervals(p.card);
 
     return Column(
       children: [
@@ -110,16 +141,17 @@ class _SelfRatedCardState extends State<SelfRatedCard> {
           child: _revealed
               ? Row(
                   children: [
-                    for (final grade in grades) ...[
+                    for (final MapEntry(key: grade, value: label)
+                        in offered.entries) ...[
                       Expanded(
                         child: _GradeButton(
-                          label: _labels[grade]!,
-                          hint: intervals[grade]!,
+                          label: label,
+                          hint: intervals?[grade],
                           danger: grade == f.Rating.again,
                           onTap: () => p.onAnswer(grade),
                         ),
                       ),
-                      if (grade != grades.last) const SizedBox(width: 6),
+                      if (grade != offered.keys.last) const SizedBox(width: 6),
                     ],
                   ],
                 )
@@ -374,13 +406,13 @@ class _Answer extends StatelessWidget {
 class _GradeButton extends StatelessWidget {
   const _GradeButton({
     required this.label,
-    required this.hint,
     required this.onTap,
+    this.hint,
     this.danger = false,
   });
 
   final String label;
-  final String hint;
+  final String? hint;
   final VoidCallback onTap;
   final bool danger;
 
@@ -393,18 +425,22 @@ class _GradeButton extends StatelessWidget {
       child: Tappable(
         onTap: onTap,
         child: Container(
+          constraints: const BoxConstraints(minHeight: minTap),
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(4),
             border: Border.all(color: danger ? c.danger : c.border),
           ),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 label,
                 style: TextStyle(fontSize: 14, color: danger ? c.danger : c.fg),
               ),
-              Text(hint, style: TextStyle(fontSize: 11, color: c.fgMuted)),
+              if (hint case final hint?)
+                Text(hint, style: TextStyle(fontSize: 11, color: c.fgMuted)),
             ],
           ),
         ),

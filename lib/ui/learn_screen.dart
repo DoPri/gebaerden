@@ -15,6 +15,7 @@ import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'cards.dart';
 import 'live.dart';
+import 'practice_screen.dart';
 import 'tour.dart';
 import 'widgets/pieces.dart';
 
@@ -63,6 +64,7 @@ class _LearnScreenState extends State<LearnScreen>
   var _running = false;
   var _due = 0;
   var _fresh = 0;
+  var _playable = 0;
 
   var _writing = false;
 
@@ -141,19 +143,22 @@ class _LearnScreenState extends State<LearnScreen>
 
   Future<void> _preview() async {
     final settings = SettingsScope.of(context);
+    final scope = await _scope();
     final deck = await buildDeck(
       widget.db,
       DeckOptions(
-        entryIds: await _scope(),
+        entryIds: scope,
         directions: settings.directions,
         newLimit: 0,
         reviewLimit: 0,
       ),
     );
+    final words = await getEntries(widget.db, scope ?? const []);
     if (mounted) {
       setState(() {
         _due = deck.dueCount;
         _fresh = deck.newCount;
+        _playable = words.where((e) => e.hasVideo).length;
       });
     }
   }
@@ -180,13 +185,7 @@ class _LearnScreenState extends State<LearnScreen>
     );
     final videos = await preferredVideos(widget.db, rows);
 
-    // Fallback pool when deck has too few entries for distractors.
-    final pool = rows.length >= 12
-        ? rows
-        : await (widget.db.select(widget.db.entries)
-                ..where((t) => t.hasVideo.equals(true))
-                ..limit(60))
-              .get();
+    final pool = await answerPool(widget.db, rows);
 
     if (!mounted) return;
     setState(() {
@@ -372,6 +371,15 @@ class _LearnScreenState extends State<LearnScreen>
             'Hier ist gerade nichts fällig. Hinweis: Der Trainer nimmt nur Wörter, zu denen es auch ein Video gibt.',
             style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
           ),
+        if (_playable > 0) ...[
+          const SizedBox(height: 14),
+          PracticeButton(to: '/listen/${widget.listId}/ueben'),
+          const SizedBox(height: 6),
+          Text(
+            'Zum Üben zwischendurch. Dein Lernplan ändert sich dadurch nicht.',
+            style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
+          ),
+        ],
         if (_list != null) ...[
           const SizedBox(height: 28),
           const SectionLabel('Tageslimits dieser Liste'),
@@ -448,15 +456,6 @@ class _LearnScreenState extends State<LearnScreen>
       onAnswer: _answer,
     );
 
-    // Production direction lacks written options; _seen in key resets widget state on repeat.
-    final body =
-        card.direction == Direction.production ||
-            settings.mode == ReviewMode.self
-        ? SelfRatedCard(props, key: ValueKey('${card.id}:$_seen'))
-        : settings.mode == ReviewMode.choice
-        ? ChoiceCard(props, key: ValueKey('${card.id}:$_seen'))
-        : TypingCard(props, key: ValueKey('${card.id}:$_seen'));
-
     return Column(
       children: [
         Padding(
@@ -492,7 +491,14 @@ class _LearnScreenState extends State<LearnScreen>
           ),
         ),
         const HairLine(),
-        Expanded(child: body),
+        Expanded(
+          child: questionCard(
+            props,
+            settings.mode,
+            // _seen resets a card when it comes up again.
+            key: ValueKey('${card.id}:$_seen'),
+          ),
+        ),
       ],
     );
   }

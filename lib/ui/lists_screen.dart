@@ -17,6 +17,7 @@ import '../settings.dart';
 import '../theme.dart';
 import '../topics.dart';
 import '../transfer/list_file.dart';
+import 'practice_screen.dart';
 import 'tour.dart';
 import 'widgets/entry_list.dart';
 import 'widgets/pieces.dart';
@@ -438,15 +439,19 @@ class _ListScreenState extends State<ListScreen> {
         if (_entries.any((e) => e.hasVideo)) ...[
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: AppButton(
-                label: 'Diese Liste lernen',
-                icon: Icons.school_outlined,
-                filled: true,
-                // Use go() to switch tab branch instead of pushing onto current stack.
-                onPressed: () => context.go('/lernen?liste=${widget.id}'),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppButton(
+                  label: 'Diese Liste lernen',
+                  icon: Icons.school_outlined,
+                  filled: true,
+                  // Use go() to switch tab branch instead of pushing onto current stack.
+                  onPressed: () => context.go('/lernen?liste=${widget.id}'),
+                ),
+                const SizedBox(height: 8),
+                PracticeButton(to: '/listen/${widget.id}/ueben'),
+              ],
             ),
           ),
           const HairLine(),

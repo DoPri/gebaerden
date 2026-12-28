@@ -210,6 +210,11 @@ void main() {
         await harness(db, LearnScreen(db: db, listId: list.id)),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Tageslimits dieser Liste'.toUpperCase()),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       final field = find.byType(EditableText).first;
       await tester.ensureVisible(field);
       await tester.pumpAndSettle();
