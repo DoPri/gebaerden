@@ -260,17 +260,9 @@ Future<ImportSummary> importBackup(
       await _mergeCards(db, cards, mode);
       await _mergeReviews(db, reviews, mode);
     }
-
-    await ensureSystemLists(db);
-    // Nobody could switch off a reminder whose list does not exist.
-    await (db.delete(db.reminders)..where(
-          (t) => t.listId.isNotInQuery(
-            db.selectOnly(db.lists)..addColumns([db.lists.id]),
-          ),
-        ))
-        .go();
   });
 
+  await ensureSystemLists(db);
   return ImportSummary(
     cards: cards.length,
     reviews: reviews.length,

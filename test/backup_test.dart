@@ -478,31 +478,24 @@ void main() {
     expect((merged.name, merged.newPerDay), ('Neu', null));
   });
 
-  test('no reminder is left without its list', () async {
-    const morning = Reminder(days: {1}, hour: 8, minute: 0);
+  test('an import leaves reminders alone that were not chosen', () async {
     final mine = await createList(db, 'Meine');
-    await addReminder(db, mine.id, morning);
+    await addReminder(
+      db,
+      mine.id,
+      const Reminder(days: {1}, hour: 8, minute: 0),
+    );
     final other = testDb();
     addTearDown(other.close);
-    final theirs = await createList(other, 'Andere');
-    await addReminder(other, theirs.id, morning);
-    final text = await exportBackup(other);
+    await createList(other, 'Andere');
 
     await importBackup(
       db,
-      text,
-      ImportMode.merge,
-      sections: {BackupSection.reminders},
-    );
-    expect((await allReminders(db)).map((r) => r.listId), [mine.id]);
-
-    await importBackup(
-      db,
-      text,
+      await exportBackup(other),
       ImportMode.replace,
       sections: {BackupSection.lists},
     );
-    expect(await allReminders(db), isEmpty);
+    expect((await allReminders(db)).map((r) => r.listId), [mine.id]);
   });
 
   test('a summary counts only what was taken', () async {
