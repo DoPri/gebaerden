@@ -33,14 +33,14 @@ const _directions = [
 ];
 
 const _directionHints = {
-  DirectionMode.recognition: 'Du siehst die Gebärde und nennst das Wort.',
+  DirectionMode.recognition: 'Du siehst die Gebärde und errätst das Wort.',
   DirectionMode.production: 'Du liest das Wort und gebärdest es. Hier schätzt du dich immer selbst ein.',
   DirectionMode.both: 'Jedes Wort wird in beide Richtungen abgefragt.',
 };
 
 const _modeHints = {
   ReviewMode.self: 'Du siehst die Auflösung und schätzt selbst ein, wie gut du sie wusstest.',
-  ReviewMode.choice: 'Multiple Choice mit vier Antworten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
+  ReviewMode.choice: 'Multiple Choice mit vier Antwortmöglichkeiten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
   ReviewMode.typing: 'Tippe das Wort frei ein.',
 };
 
@@ -398,7 +398,7 @@ class _LearnScreenState extends State<LearnScreen>
           )
         else
           Text(
-            'Hier ist gerade nichts fällig. Hinweis: Der Trainer nimmt nur Wörter, zu denen es auch ein Video gibt.',
+            'Hier ist gerade nichts fällig. Hinweis: Der Trainer wählt nur Wörter, zu denen es auch ein Video gibt.',
             style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
           ),
         if (_playable > 0) ...[

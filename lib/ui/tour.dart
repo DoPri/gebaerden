@@ -87,16 +87,16 @@ const tourSteps = <TourStep>[
     spot: TourSpot.tabs,
     title: 'Vier Bereiche',
     body:
-        'Unten wechselst du zwischen Wörterbuch, Lernen, Listen und Mehr. '
-        'Dieser Rundgang geht sie der Reihe nach durch.',
+        'Unten kannst du zwischen Wörterbuch, Lernen, Listen und Mehr '
+        'wechseln.',
   ),
   TourStep(
     place: TourPlace.dictionary,
     spot: TourSpot.search,
     title: 'Suchen',
     body:
-        'Tippe ein Wort ein. Die Treffer kommen von SignDict. Was du '
-        'einmal geöffnet hast, findest du später auch ohne Verbindung wieder.',
+        'Tippe ein Wort ein. Die Videos kommen von SignDict'
+        '${kIsWeb ? '' : ' und können lokal heruntergeladen werden'}.',
   ),
   TourStep(
     place: TourPlace.dictionary,
@@ -151,16 +151,16 @@ const tourSteps = <TourStep>[
       title: 'Offline und Einstellungen',
       body:
           'Lade Gebärden herunter, damit du auch ohne Internetverbindung lernen kannst. '
-          'Hier sicherst du außerdem deinen Fortschritt als Datei '
-          'und stellst Farbschema, Akzentfarbe und Tageslimits ein.',
+          'Hier kannst du außerdem deinen Fortschritt als Datei sichern '
+          'und Farbschema, Akzentfarbe und Tageslimits einstellen.',
     )
   else
     TourStep(
       place: TourPlace.more,
       title: 'Einstellungen',
       body:
-          'Hier sicherst du deinen Fortschritt als Datei und stellst '
-          'Farbschema, Akzentfarbe und Tageslimits ein.',
+          'Hier kannst du deinen Fortschritt als Datei sichern und '
+          'Farbschema, Akzentfarbe und Tageslimits einstellen.',
     ),
 ];
 

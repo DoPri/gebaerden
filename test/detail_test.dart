@@ -107,7 +107,10 @@ void main() {
       await settle(tester);
 
       expect(find.text('Beispielsatz'), findsOneWidget);
-      expect(find.textContaining('noch kein Video'), findsOneWidget);
+      expect(
+        find.text('Zu dieser Gebärde gibt es (noch) kein Video.'),
+        findsOneWidget,
+      );
       await drain(tester);
     });
 

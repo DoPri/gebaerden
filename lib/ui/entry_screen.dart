@@ -129,7 +129,7 @@ class _EntryScreenState extends State<EntryScreen> {
         _ => ListView(
           children: [
             if (_videos.isEmpty)
-              const Note('Zu dieser Gebärde gibt es noch kein Video.')
+              const Note('Zu dieser Gebärde gibt es (noch) kein Video.')
             else
               SignVideo(
                 db: widget.db,

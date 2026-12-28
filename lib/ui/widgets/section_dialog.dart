@@ -96,7 +96,8 @@ class _SectionDialogState extends State<_SectionDialog> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Zusammenführen behält bei jedem Wort den weiteren Stand. '
+              'Zusammenführen behält bei jedem Wort den jeweils neueren '
+              'Lernstand. '
               'Ersetzen verwirft den Stand auf diesem Gerät.',
               style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
             ),

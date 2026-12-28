@@ -230,7 +230,7 @@ class _CharsetScreenState extends State<CharsetScreen> {
     final c = context.colors;
     if (_letters.isEmpty) {
       return const Note(
-        'Noch keine passenden Wörter gefunden. Sieh dir erst ein paar '
+        'Noch keine passenden Wörter gefunden. Sieh dir zuerst ein paar '
         'Gebärden im Wörterbuch an.',
       );
     }

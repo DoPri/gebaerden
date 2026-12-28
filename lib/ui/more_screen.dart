@@ -188,8 +188,8 @@ class _MoreScreenState extends State<MoreScreen> with LiveReload<MoreScreen> {
         const SizedBox(height: 6),
         Text(
           'Alle Gebärdenvideos stammen von SignDict und stehen unter '
-          'Creative-Commons-Lizenzen. Rechteinhaber und Lizenz siehst du unter jedem '
-          'Video. Diese App ist kein Angebot von SignDict.',
+          'Creative-Commons-Lizenzen (Details unter dem jeweiligen Video). '
+          'Diese App ist kein offizielles Angebot von SignDict.',
           style: TextStyle(fontSize: 13, height: 1.6, color: c.fgMuted),
         ),
         const SizedBox(height: 8),
@@ -707,7 +707,7 @@ class _BackupState extends State<_Backup> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Du kannst auswählen, was exportiert bzw. importiert werden soll.',
+          'Du kannst genau auswählen, was exportiert bzw. importiert werden soll.',
           style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
         ),
         if (_note != null) ...[

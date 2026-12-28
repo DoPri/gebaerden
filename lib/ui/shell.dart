@@ -71,7 +71,8 @@ class _Offline extends StatelessWidget {
       color: c.surface2,
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
-        'Keine Internetverbindung. Du siehst nur, was vorher heruntergeladen wurde.',
+        'Keine Internetverbindung. '
+        'Du siehst nur vorher heruntergeladene Inhalte.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 12, color: c.fgMuted),
       ),

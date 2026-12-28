@@ -62,7 +62,7 @@ Kein Konto, kein Abo, keine Werbung, keine Tracker. Der Fortschritt bleibt auf d
 Quelltext unter der GNU GPL 3.0:
 https://github.com/DoPri/gebaerden
 
-Die Gebärdenvideos stammen aus dem offenen Wörterbuch SignDict und stehen unter verschiedenen Creative-Commons-Lizenzen. Rechteinhaber und Lizenz stehen in der App unter jedem Video. Diese App ist kein Angebot von SignDict."""
+Die Gebärdenvideos stammen aus dem offenen Wörterbuch SignDict und stehen unter verschiedenen Creative-Commons-Lizenzen (Details in der App unter dem jeweiligen Video). Diese App ist kein offizielles Angebot von SignDict."""
 
 # YouTube keeps 500 characters for all of them together.
 TAGS = [
