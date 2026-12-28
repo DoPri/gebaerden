@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 // Imports required by generated part file.
 import '../api/types.dart';
+import '../platform/local.dart';
 import 'converters.dart';
 import 'tables.dart';
 
@@ -16,6 +17,10 @@ final _web = DriftWebOptions(
   sqlite3Wasm: Uri.parse('sqlite3.wasm'),
   driftWorker: Uri.parse('drift_worker.js'),
 );
+
+// A daily backup has its own connection, and even opening fails while
+// another one writes.
+const _native = DriftNativeOptions(setup: waitWhenLocked);
 
 @DriftDatabase(
   tables: [
@@ -35,7 +40,10 @@ final _web = DriftWebOptions(
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'gebaerden', web: _web));
+    : super(
+        executor ??
+            driftDatabase(name: 'gebaerden', web: _web, native: _native),
+      );
 
   factory AppDatabase.forTesting() =>
       AppDatabase(driftDatabase(name: 'gebaerden_test', web: _web));
@@ -47,8 +55,6 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
-      // A daily backup has its own connection and both have to wait their turn.
-      await customStatement('PRAGMA busy_timeout = 5000');
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {

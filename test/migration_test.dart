@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/notes.dart';
 
+import 'channels.dart';
+
 /// Tests migrations across multiple schema versions from v1.
 void main() {
   late Directory tmp;
@@ -56,6 +58,24 @@ void main() {
     expect(list.newPerDay, isNull);
     expect(list.reviewPerDay, isNull);
     expect((await db.select(db.settings).get()).single.key, 'newPerDay');
+  });
+
+  test('opening waits for another connection to finish writing', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final channels = FakeChannels()..install();
+    addTearDown(channels.remove);
+    final one = AppDatabase();
+    addTearDown(one.close);
+    await one.customStatement('BEGIN EXCLUSIVE');
+    final written = Future<void>.delayed(
+      const Duration(milliseconds: 500),
+      () => one.customStatement('COMMIT'),
+    );
+
+    final other = AppDatabase();
+    addTearDown(other.close);
+    expect(await other.select(other.settings).get(), isEmpty);
+    await written;
   });
 
   test('a version before notes gains them and keeps its rows', () async {
