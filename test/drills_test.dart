@@ -268,6 +268,19 @@ void main() {
     });
   });
 
+  testWidgets('numbers are not called an alphabet', (tester) async {
+    stubApiFailure();
+    await tester.pumpWidget(
+      await harness(db, CharsetScreen(db: db, charset: Charset.numbers)),
+    );
+    await settle(tester, steps: 20);
+    expect(
+      find.textContaining('Die Gebärden für die Zahlen konnten nicht'),
+      findsOneWidget,
+    );
+    await drain(tester);
+  });
+
   group('the lists screen', () {
     testWidgets('a topic pulls its words in', (tester) async {
       stubEcho();
