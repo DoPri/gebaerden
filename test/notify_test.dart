@@ -59,7 +59,7 @@ void main() {
         label: 'Alle Gebärden',
         done: 5,
         total: 99,
-        paused: false,
+        stopped: false,
       );
       expect(channels.shown.last['body'], '5 von 99');
 
@@ -68,7 +68,7 @@ void main() {
         label: 'Alle Gebärden',
         done: 5,
         total: 99,
-        paused: true,
+        stopped: true,
       );
       expect(channels.shown.last['body'], contains('Pausiert'));
 
@@ -77,7 +77,7 @@ void main() {
         label: 'Alle Gebärden',
         done: 0,
         total: 0,
-        paused: false,
+        stopped: false,
       );
       expect(channels.shown.last['body'], contains('vorbereitet'));
     });

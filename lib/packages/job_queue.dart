@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart'
+    show FileDownloader;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -29,6 +31,12 @@ class JobQueue implements PackageQueue {
 
   @override
   Future<void> start(Set<String> running) async {
+    // A kill may have come between a pause and stopping its job.
+    await channel.invokeMethod('keep', {'ids': running.toList()});
+    // Version 1.0.0 had one plugin job per file, and those outlive an update.
+    for (final id in running) {
+      await FileDownloader().reset(group: id);
+    }
     // A job clears up after itself, unless it was last and got killed.
     if (running.isNotEmpty) return;
     final support = await getApplicationSupportDirectory();
@@ -40,15 +48,7 @@ class JobQueue implements PackageQueue {
   }
 
   @override
-  Future<void> put(
-    PackagePlan plan,
-    CancelToken run, {
-    required bool fresh,
-  }) async {
-    if (fresh) {
-      await stop(plan.id);
-      await forget(plan.id);
-    }
+  Future<void> put(PackagePlan plan, CancelToken run) async {
     final log = await _open(plan.id);
     await _tail(plan.id, log);
     // Paused or cancelled by notification while nobody was here to notice.
@@ -140,7 +140,7 @@ class _Log {
           states[name] = FileState.done;
         case [final name, 'failed']:
           states[name] = FileState.failed;
-        case ['pause' || 'cancel']:
+        case ['pause' || 'cancel' || 'full']:
           action = line;
       }
     }

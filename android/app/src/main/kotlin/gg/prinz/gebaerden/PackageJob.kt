@@ -21,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -30,10 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-/**
- * Fetches a whole package in one job. Android allows a background app only a few
- * jobs per hour, so one job per file never gets a large package done.
- */
+/** Fetches a whole package in one job, see ADR 0017. */
 class PackageJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val run = PackageRun(this, params)
@@ -75,11 +73,12 @@ class PackageJob : JobService() {
                     .setPersisted(true)
                     .setBackoffCriteria(RETRY_AFTER, JobInfo.BACKOFF_POLICY_LINEAR)
                     .apply {
-                        if (Build.VERSION.SDK_INT >= 28) {
+                        // A regular job would wait for a network that manages all of it in one go.
+                        if (byUser && Build.VERSION.SDK_INT >= 34) {
+                            setUserInitiated(true)
                             val bytes = extras.getInt("count") * AVERAGE_BYTES
                             setEstimatedNetworkBytes(bytes, JobInfo.NETWORK_BYTES_UNKNOWN.toLong())
                         }
-                        if (byUser && Build.VERSION.SDK_INT >= 34) setUserInitiated(true)
                     }
                     .build()
 
@@ -93,6 +92,15 @@ class PackageJob : JobService() {
             runs.remove(jobId(id))?.halt()
             scheduler(context).cancel(jobId(id))
             context.getSystemService(NotificationManager::class.java).cancel(jobId(id))
+        }
+
+        /** Stops every package that is not in [ids]. */
+        fun keep(context: Context, ids: List<String>) {
+            for (job in scheduler(context).allPendingJobs) {
+                if (job.service.className != PackageJob::class.java.name) continue
+                val id = job.extras.getString("id")!!
+                if (id !in ids) stop(context, id)
+            }
         }
 
         internal fun over(run: PackageRun, again: Boolean) {
@@ -109,7 +117,8 @@ class PackageAction : BroadcastReceiver() {
         val id = intent.data?.schemeSpecificPart ?: return
         PackageJob.stop(context, id)
         val log = intent.getStringExtra("log") ?: return
-        FileOutputStream(log, true).use { it.write("${intent.action}\n".toByteArray()) }
+        // On a full device this note is lost, its package goes on with a later start.
+        runCatching { FileOutputStream(log, true).use { it.write("${intent.action}\n".toByteArray()) } }
     }
 }
 
@@ -123,12 +132,13 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
     private val notifications = service.getSystemService(NotificationManager::class.java)
     private val lock = Any()
 
-    private var halted = false
+    @Volatile private var halted = false
     private var done = 0
     private var shownAt = 0L
 
     // No network or no server, which says nothing about any file.
     @Volatile private var offline = false
+    @Volatile private var full = false
     private val unanswered = ConcurrentLinkedQueue<File>()
     private val silence = AtomicInteger()
 
@@ -167,7 +177,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             if (halted) return
             halted = true
         }
-        PackageJob.over(this, again = offline)
+        PackageJob.over(this, again = offline && !full)
     }
 
     private fun fetchAll(plan: JSONObject) {
@@ -180,7 +190,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             }
         }
         // Left behind by a run that was killed.
-        folder.listFiles { file -> file.name.endsWith(partSuffix) }?.forEach { it.delete() }
+        folder.listFiles { file -> parts in file.name }?.forEach { it.delete() }
 
         val files = plan.getJSONArray("files")
         for (at in 0 until files.length()) {
@@ -192,27 +202,30 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         }
         pool.shutdown()
         runCatching { pool.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS) }
-        if (!offline) unanswered.forEach { settle(it, null, false) }
+        if (!offline && !full) unanswered.forEach { settle(it, null, false) }
     }
 
-    private val partSuffix = ".${params.jobId}.part"
+    // A halted run may still be reading, so a new one needs parts of its own.
+    private val parts = ".${params.jobId}."
+    private val partSuffix = "$parts${System.nanoTime()}.part"
 
     private fun fetch(target: File, url: String) {
-        if (offline || Thread.interrupted()) return
+        if (halted || offline || full) return
         if (target.exists()) return settle(target, null, true)
 
         val part = File(target.path + partSuffix)
         for (attempt in 0 until ATTEMPTS) {
             val loaded = try {
                 load(url, part)
+            } catch (_: MalformedURLException) {
+                false
             } catch (_: IOException) {
                 part.delete()
-                // Trying again does not make room.
-                if (target.parentFile!!.usableSpace < SPARE_BYTES) {
-                    return settle(target, null, false)
-                }
+                if (halted) return
+                // Neither another try nor another file makes room.
+                if (target.parentFile!!.usableSpace < SPARE_BYTES) return noRoom()
                 if (!online()) offline = true
-                if (offline) return
+                if (offline || full) return
                 try {
                     Thread.sleep(1000L shl attempt)
                 } catch (_: InterruptedException) {
@@ -220,7 +233,6 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
                 }
                 continue
             } catch (_: Exception) {
-                // An address that is none, for example.
                 false
             }
             silence.set(0)
@@ -256,7 +268,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         }
         val there = part == null || part.renameTo(target)
         val state = if (ok && there) "ok" else "failed"
-        FileOutputStream(log, true).use { it.write("${target.name}\t$state\n".toByteArray()) }
+        if (!note("${target.name}\t$state")) return@synchronized
         if (state == "ok") done++
 
         // Android drops updates that come faster.
@@ -265,6 +277,20 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             shownAt = now
             notifications.notify(params.jobId, notification())
         }
+    }
+
+    /** Ends this run. DGS Lernen says so and offers to go on. */
+    private fun noRoom() = synchronized(lock) {
+        if (!halted && !full) full = note("full")
+    }
+
+    /** False without room for a line. This run then ends and tries again later. */
+    private fun note(line: String) = try {
+        FileOutputStream(log, true).use { it.write("$line\n".toByteArray()) }
+        true
+    } catch (_: IOException) {
+        offline = true
+        false
     }
 
     private fun notification(): Notification {

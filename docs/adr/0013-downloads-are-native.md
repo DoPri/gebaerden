@@ -8,7 +8,7 @@ Offline downloads need `dart:io` and native background transfers, which browsers
 
 ## Decision
 
-`lib/packages/manager.dart` uses conditional exports. `manager_io.dart` handles the native queue (see [0017](0017-one-job-per-package.md)); `manager_web.dart` provides no-op stubs.
+`lib/packages/manager.dart` uses conditional exports. `manager_io.dart` handles the native queue (see [0017](0017-one-job-per-package.md)). `manager_web.dart` provides no-op stubs.
 
 The `downloadsAvailable` flag gates offline UI sections so the browser offers only what it supports. `lib/platform/local.dart` uses the same pattern for file operations.
 

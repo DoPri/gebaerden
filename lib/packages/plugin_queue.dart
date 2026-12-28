@@ -39,7 +39,7 @@ class PluginQueue implements PackageQueue {
 
   void _onUpdate(TaskUpdate update) {
     if (update is! TaskStatusUpdate) return;
-    // System pauses on timeout or network loss; auto-resume immediately.
+    // iOS pauses on a timeout or without a network.
     final task = update.task;
     if (update.status == TaskStatus.paused && task is DownloadTask) {
       unawaited(FileDownloader().resume(task));
@@ -51,13 +51,7 @@ class PluginQueue implements PackageQueue {
   static const _block = 50;
 
   @override
-  Future<void> put(
-    PackagePlan plan,
-    CancelToken run, {
-    required bool fresh,
-  }) async {
-    // Prevent old task records from skewing progress counts.
-    if (fresh) await forget(plan.id);
+  Future<void> put(PackagePlan plan, CancelToken run) async {
     final known = await states(plan.id);
     final tasks = [
       for (final file in plan.files)

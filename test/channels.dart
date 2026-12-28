@@ -15,7 +15,12 @@ class FakeChannels {
   final queue = <String, String>{};
   final jobs = <Map<Object?, Object?>>[];
   final stopped = <String>[];
+  final reset = <String>[];
+  List<Object?>? kept;
   bool jobsAllowed = true;
+
+  /// Runs while native code is still busy with a stop.
+  Future<void> Function()? stopping;
 
   void _queue(Map<Object?, Object?> task) {
     final id = '${task['taskId']}';
@@ -116,6 +121,10 @@ class FakeChannels {
           }
           return List.filled(tasks.length, true);
         }
+        if (call.method == 'reset') {
+          reset.add('$args');
+          return 0;
+        }
         if (call.method == 'cancelTasksWithIds') {
           for (final id in args as List<Object?>) {
             queue.remove('$id');
@@ -123,7 +132,6 @@ class FakeChannels {
           return true;
         }
         return switch (call.method) {
-          'reset' => 0,
           'allTaskIds' => queue.keys.toList(),
           'allTasks' => queue.values.toList(),
           // Background downloader expects JSON map response.
@@ -142,6 +150,10 @@ class FakeChannels {
       final args = call.arguments as Map<Object?, Object?>;
       if (call.method == 'stop') {
         stopped.add('${args['id']}');
+        return stopping?.call();
+      }
+      if (call.method == 'keep') {
+        kept = args['ids'] as List<Object?>;
         return null;
       }
       if (jobsAllowed) jobs.add(args);

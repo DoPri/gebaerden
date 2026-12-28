@@ -155,7 +155,7 @@ Future<void> showPackage({
   required String label,
   required int done,
   required int total,
-  required bool paused,
+  required bool stopped,
   String? note,
 }) async {
   if (!remindersAvailable) return;
@@ -165,7 +165,7 @@ Future<void> showPackage({
     title: label,
     body: switch (null) {
       _ when note != null => note,
-      _ when paused => 'Pausiert bei $done von $total',
+      _ when stopped => 'Pausiert bei $done von $total',
       _ when total > 0 => '$done von $total',
       _ => 'Wird vorbereitet…',
     },
@@ -179,7 +179,7 @@ Future<void> showPackage({
         // Avoid audio ping on every progress update.
         onlyAlertOnce: true,
         // Ongoing prevents dismissing while download is active.
-        ongoing: !paused,
+        ongoing: !stopped,
         autoCancel: false,
         showProgress: total > 0,
         maxProgress: total,
@@ -188,8 +188,8 @@ Future<void> showPackage({
         // showsUserInterface routes action to main isolate with DB access.
         actions: [
           AndroidNotificationAction(
-            paused ? 'resume' : 'pause',
-            paused ? 'Fortsetzen' : 'Pausieren',
+            stopped ? 'resume' : 'pause',
+            stopped ? 'Fortsetzen' : 'Pausieren',
             showsUserInterface: true,
             cancelNotification: false,
           ),

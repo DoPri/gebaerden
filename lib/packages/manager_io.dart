@@ -75,17 +75,24 @@ class Downloads {
 
   // Dart was gone, so whatever was not handed over by then is still open.
   Future<void> _carryOn(StoredPackage row) async {
-    final plan = await _plan(row.id);
+    final id = row.id;
+    final run = _runs[id] = CancelToken();
+    final plan = await _plan(id);
+    if (run.isCancelled) return;
     if (plan == null) return _begin(_specOf(row));
 
-    await _setStatus(row.id, PackageStatus.running);
-    final run = _runs[row.id] = CancelToken();
     try {
-      await _handOver(plan, run, fresh: false);
-      await _refresh(row.id);
+      await _refresh(id);
+      // It ended while Dart was gone.
+      if (!_plans.containsKey(id)) return;
+      await _inTurn(id, () async {
+        run.throwIfCancelled();
+        await _setStatus(id, PackageStatus.running);
+        await _queue.put(plan, run);
+      });
       // Without a job nothing would ever move, so offer a button instead.
     } on Object {
-      if (!run.isCancelled) await _setStatus(row.id, PackageStatus.queued);
+      if (!run.isCancelled) await _setStatus(id, PackageStatus.queued);
     }
   }
 
@@ -129,7 +136,9 @@ class Downloads {
       label: row.label,
       done: row.done,
       total: row.total,
-      paused: row.status == PackageStatus.paused,
+      stopped:
+          row.status == PackageStatus.paused ||
+          row.status == PackageStatus.error,
       note: row.status == PackageStatus.error ? row.error : null,
     );
   }
@@ -202,10 +211,17 @@ class Downloads {
     }
     if (fresh.isEmpty) return states;
 
+    try {
+      await _db.batch(
+        (b) => b.insertAll(_db.assets, fresh, mode: InsertMode.insertOrIgnore),
+      );
+    } on Object {
+      // On a full device nothing was written, so a later look tries again.
+      progress.recorded.clear();
+      progress.bytes = 0;
+      rethrow;
+    }
     progress.bytes += fresh.fold(0, (sum, asset) => sum + asset.bytes);
-    await _db.batch(
-      (b) => b.insertAll(_db.assets, fresh, mode: InsertMode.insertOrIgnore),
-    );
     return states;
   }
 
@@ -217,29 +233,29 @@ class Downloads {
     if (progress == null) return;
 
     final states = await _collect(progress);
-    // Restarted or stopped meanwhile, these numbers belong to an old run.
-    if (!identical(_plans[id], progress)) return;
     // Atomic read-modify-write prevents overwriting a concurrent pause.
-    final status = await _db.transaction(
-      () => _write(progress, states.values.toList()),
-    );
-    final over = status == PackageStatus.done || status == PackageStatus.error;
-    if (over && identical(_plans[id], progress)) {
-      await _forget(id);
-    }
+    final status = await _db.transaction(() => _write(progress, states));
+    if (status != PackageStatus.done && status != PackageStatus.error) return;
+    await _inTurn(id, () async {
+      if (identical(_plans[id], progress)) await _forget(id);
+    });
   }
 
   Future<PackageStatus?> _write(
     _Progress progress,
-    List<FileState> states,
+    Map<String, FileState> states,
   ) async {
     final id = progress.plan.id;
     final row = await (_db.select(
       _db.packages,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null || row.status == PackageStatus.paused) return null;
+    // Restarted or stopped meanwhile, these numbers belong to an old run.
+    if (!identical(_plans[id], progress)) return null;
 
-    int count(FileState state) => states.where((s) => s == state).length;
+    // This queue may still know files of an earlier plan.
+    int count(FileState state) =>
+        progress.plan.files.where((f) => states[f.name] == state).length;
     final done = count(FileState.done);
     final failed = count(FileState.failed);
     final stopped = count(FileState.stopped);
@@ -357,39 +373,15 @@ class Downloads {
             total: 0,
             bytes: 0,
             updatedAt: DateTime.now(),
-          ),
+            // Writes null as well, or an old error would stay.
+          ).toCompanion(false),
         );
 
     try {
       final files = await _files(await _resolve(spec, run));
-      // An earlier run may still be handing over its last block.
-      await _feeding[spec.id];
-      run.throwIfCancelled();
       final plan = PackagePlan(spec.id, spec.label, files);
-      if (files.isEmpty) {
-        await _forget(spec.id);
-      } else {
-        await plan.save();
-        _plans[spec.id] = _Progress(plan);
-      }
-      run.throwIfCancelled();
-      await (_db.update(
-        _db.packages,
-      )..where((t) => t.id.equals(spec.id))).write(
-        PackagesCompanion(
-          done: const Value(0),
-          total: Value(files.length),
-          bytes: const Value(0),
-          status: Value(
-            files.isEmpty ? PackageStatus.done : PackageStatus.running,
-          ),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-      if (files.isNotEmpty) await _handOver(plan, run, fresh: true);
+      await _inTurn(spec.id, () => _handOver(plan, run));
     } on Cancelled {
-      // Nobody took over, so this plan has no owner.
-      if (!_runs.containsKey(spec.id)) await _forget(spec.id);
       return;
       // Catch Error (e.g. JSON cast failures) to prevent stuck queued status.
     } on Object {
@@ -409,29 +401,38 @@ class Downloads {
     }
   }
 
-  final _feeding = <String, Future<void>>{};
+  // Plan, log and job of a package belong together, so whoever changes them
+  // waits for any change before. Its errors are its own.
+  final _turns = <String, Future<void>>{};
 
-  Future<void> _handOver(
-    PackagePlan plan,
-    CancelToken run, {
-    required bool fresh,
-  }) async {
-    final feed = _queue.put(plan, run, fresh: fresh);
-    _feeding[plan.id] = feed;
-    try {
-      await feed;
-    } finally {
-      _feeding.remove(plan.id);
+  Future<T> _inTurn<T>(String id, Future<T> Function() work) {
+    final turn = (_turns[id] ?? Future<void>.value()).then((_) => work());
+    _turns[id] = turn.then((_) {}, onError: (_) {});
+    return turn;
+  }
+
+  Future<void> _handOver(PackagePlan plan, CancelToken run) async {
+    run.throwIfCancelled();
+    await _stop(plan.id);
+    final empty = plan.files.isEmpty;
+    if (!empty) {
+      await plan.save();
+      _plans[plan.id] = _Progress(plan);
     }
+    run.throwIfCancelled();
+    await (_db.update(_db.packages)..where((t) => t.id.equals(plan.id))).write(
+      PackagesCompanion(
+        done: const Value(0),
+        total: Value(plan.files.length),
+        bytes: const Value(0),
+        status: Value(empty ? PackageStatus.done : PackageStatus.running),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    if (!empty) await _queue.put(plan, run);
   }
 
   Future<_Progress?> _stop(String id) async {
-    // Ensure in-flight chunk finishes before reset.
-    try {
-      await _feeding[id];
-    } on Object {
-      // Whoever handed it over deals with that.
-    }
     await _queue.stop(id);
     // What arrived up to now stays on this device and has to be known.
     final progress = await _progress(id);
@@ -451,6 +452,7 @@ class Downloads {
       'pause' => pausePackage(group),
       'resume' => resumeById(group),
       'cancel' => cancelPackage(group),
+      'full' => _outOfSpace(group),
       _ => Future<void>.value(),
     });
   }
@@ -458,7 +460,7 @@ class Downloads {
   Future<void> pausePackage(String id) async {
     _release(id);
     await _setStatus(id, PackageStatus.paused);
-    final progress = await _stop(id);
+    final progress = await _inTurn(id, () => _stop(id));
     if (progress == null) return;
     await (_db.update(_db.packages)..where(
           (t) => t.id.equals(id) & t.status.equalsValue(PackageStatus.paused),
@@ -469,6 +471,23 @@ class Downloads {
             bytes: Value(progress.bytes),
           ),
         );
+  }
+
+  Future<void> _outOfSpace(String id) async {
+    _release(id);
+    final progress = await _inTurn(id, () => _stop(id));
+    if (_runs.containsKey(id)) return;
+    await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
+      PackagesCompanion(
+        status: const Value(PackageStatus.error),
+        done: Value.absentIfNull(progress?.recorded.length),
+        error: const Value(
+          'Dein Speicherplatz ist voll. Bitte gib Speicherplatz frei und '
+          'setze den Download dann fort.',
+        ),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   Future<void> resumeById(String id) async {
@@ -486,7 +505,7 @@ class Downloads {
   Future<void> cancelPackage(String id) async {
     _release(id);
     await (_db.delete(_db.packages)..where((t) => t.id.equals(id))).go();
-    await _stop(id);
+    await _inTurn(id, () => _stop(id));
   }
 
   Future<void> reconcile() async {

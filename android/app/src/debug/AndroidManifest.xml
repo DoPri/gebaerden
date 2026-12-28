@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- integration_test/ downloads from a slow server of its own. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

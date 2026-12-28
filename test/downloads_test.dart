@@ -306,6 +306,21 @@ void main() {
       expect(row.total, 2);
     });
 
+    test('files of an earlier choice do not finish a package', () async {
+      await queue('entry:1', 'Hallo', PackageStatus.running);
+      await plan();
+      await boot();
+
+      for (final kind in AssetKind.values) {
+        await report(videoTask(videoId: 7777, kind: kind), TaskStatus.complete);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      final row = await package('entry:1');
+      expect(row.status, PackageStatus.running);
+      expect(row.done, 0);
+    });
+
     test('a file that never arrived is not recorded', () async {
       await queue('entry:1', 'Hallo', PackageStatus.running);
       await plan('entry:1', [file(videoId: 4242)]);
@@ -498,6 +513,14 @@ void main() {
       // Notification action only provides the group ID.
       await manager.resumeById('entry:1');
       expect(channels.enqueued, contains('951-video'));
+    });
+
+    test('another start takes back what an earlier one handed over', () async {
+      await seed();
+      await manager.startPackage(const EntryPackage(1, 'Hallo'));
+      channels.reset.clear();
+      await manager.startPackage(const EntryPackage(1, 'Hallo'));
+      expect(channels.reset, ['entry:1']);
     });
 
     test('resuming walks the same package again', () async {

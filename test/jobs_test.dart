@@ -1,6 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart'
+    show ApplyInterceptor, BatchedStatements, QueryExecutor, QueryInterceptor;
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/repo.dart';
@@ -11,6 +16,17 @@ import 'package:gebaerden/packages/queue.dart';
 import 'channels.dart';
 import 'fake_storage.dart';
 import 'support.dart';
+
+/// A device without room for another row.
+class _Failing extends QueryInterceptor {
+  var full = false;
+
+  @override
+  Future<void> runBatched(QueryExecutor executor, BatchedStatements batch) {
+    if (full) throw SqliteException(extendedResultCode: 13, message: 'full');
+    return super.runBatched(executor, batch);
+  }
+}
 
 /// Android, where one job per package works through a plan and logs outcomes.
 void main() {
@@ -156,6 +172,35 @@ void main() {
     expect(row.error, 'Eine Datei fehlt.');
   });
 
+  test('a file that could not be noted is noted with a later look', () async {
+    final failing = _Failing();
+    final full = AppDatabase(NativeDatabase.memory().interceptWith(failing));
+    addTearDown(full.close);
+    await cacheEntries(full, [
+      sampleEntry(id: 1, text: 'Hallo', currentVideo: sampleVideo),
+    ]);
+    final errors = <Object>[];
+    final other = Downloads(full);
+    addTearDown(other.dispose);
+    await runZonedGuarded(() async {
+      await other.start();
+      await other.startPackage(const EntryPackage(1, 'Hallo'));
+    }, (error, _) => errors.add(error));
+
+    failing.full = true;
+    lay('951.mp4');
+    log('951.mp4\tok\n');
+    await look();
+    expect(errors, hasLength(1));
+    expect(await full.select(full.assets).get(), isEmpty);
+
+    failing.full = false;
+    lay('951.jpg');
+    log('951.jpg\tok\n');
+    await look();
+    expect(await full.select(full.assets).get(), hasLength(2));
+  });
+
   test('a refused job leaves a readable reason', () async {
     channels.jobsAllowed = false;
     await begin();
@@ -174,6 +219,7 @@ void main() {
       await manager.start();
       await look();
       expect(channels.jobs.single['id'], id);
+      expect(channels.kept, [id]);
       expect(channels.stopped, isEmpty);
       expect((await package()).done, 1);
 
@@ -201,10 +247,31 @@ void main() {
       expect((await package()).status, PackageStatus.running);
     });
 
+    test('what ended meanwhile gets no second job', () async {
+      await leftBehind();
+      lay('951.mp4');
+      log('951.mp4\tok\n951.jpg\tfailed\n');
+
+      await manager.start();
+      await look();
+      expect(channels.jobs, isEmpty);
+      expect((await package()).status, PackageStatus.done);
+      expect(planFile().existsSync(), isFalse);
+    });
+
+    test('files handed over by version 1.0.0 are taken back', () async {
+      await leftBehind();
+      await manager.start();
+      expect(channels.reset, [id]);
+      await look();
+    });
+
     test('a paused package stays paused', () async {
       await leftBehind(status: PackageStatus.paused);
       await manager.start();
       await look();
+      // Its job goes as well, since a pause may have been cut short.
+      expect(channels.kept, isEmpty);
       expect(channels.jobs, isEmpty);
       expect((await package()).status, PackageStatus.paused);
     });
@@ -240,6 +307,87 @@ void main() {
       expect(channels.jobs, isEmpty);
       expect(await db.select(db.packages).get(), isEmpty);
       expect(planFile().existsSync(), isFalse);
+    });
+  });
+
+  test('a full device says so and offers to go on', () async {
+    await begin();
+    lay('951.mp4');
+    log('951.mp4\tok\nfull\n');
+    await look();
+
+    final row = await package();
+    expect(row.status, PackageStatus.error);
+    expect(row.error, startsWith('Dein Speicherplatz ist voll.'));
+    expect((row.done, row.total), (1, 2));
+    expect(channels.stopped.last, id);
+    final shade = '${channels.shown.last['platformSpecifics']}';
+    expect(shade, contains('Fortsetzen'));
+    expect(shade, isNot(contains('Pausieren')));
+
+    await manager.resumeById(id);
+    expect(channels.jobs.last['count'], 1);
+    expect((await package()).error, isNull);
+  });
+
+  group('one run after another', () {
+    /// What a job finds on disk at its start.
+    Future<void> expectAlive() async {
+      expect(channels.jobs.last['count'], 2);
+      expect(planFile().existsSync(), isTrue);
+      expect((await package()).status, PackageStatus.running);
+
+      lay('951.mp4');
+      lay('951.jpg');
+      log('951.mp4\tok\n951.jpg\tok\n');
+      await look();
+      expect((await package()).status, PackageStatus.done);
+    }
+
+    test('going on right after a pause keeps its new plan', () async {
+      await begin();
+      channels.stopping = () =>
+          Future<void>.delayed(const Duration(milliseconds: 200));
+      final pause = manager.pausePackage(id);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await manager.resumeById(id);
+      await pause;
+      await expectAlive();
+    });
+
+    test('starting again right after a cancel keeps its new plan', () async {
+      await begin();
+      channels.stopping = () =>
+          Future<void>.delayed(const Duration(milliseconds: 200));
+      final cancel = manager.cancelPackage(id);
+      await manager.startPackage(const EntryPackage(1, 'Hallo'));
+      await cancel;
+      await expectAlive();
+    });
+
+    test('an earlier log does not speak for a new plan', () async {
+      await begin();
+      log('950.mp4\tok\n950.jpg\tok\n');
+      // Long enough for a log to be read once in between.
+      channels.stopping = () =>
+          Future<void>.delayed(const Duration(milliseconds: 1700));
+      await manager.startPackage(const EntryPackage(1, 'Hallo'));
+      channels.stopping = null;
+      await expectAlive();
+    });
+
+    test('a refused job does not fail a later start', () async {
+      await manager.start();
+      channels.stopping = () async {
+        channels.stopping = null;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        throw PlatformException(code: 'kaputt');
+      };
+      final first = manager.startPackage(const EntryPackage(1, 'Hallo'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await manager.startPackage(const EntryPackage(1, 'Hallo'));
+      await first;
+      expect((await package()).status, PackageStatus.running);
     });
   });
 

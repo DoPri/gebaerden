@@ -397,6 +397,90 @@ void main() {
     });
   });
 
+  group('files that take a second each', () {
+    late HttpServer server;
+    late Downloads manager;
+    const package = ListPackage('favourites', 'Favoriten');
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.contentLength = 4;
+        try {
+          for (var i = 0; i < 4; i++) {
+            request.response.add([i]);
+            await request.response.flush();
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+          }
+          await request.response.close();
+        } on Exception {
+          // A stopped job hangs up.
+        }
+      });
+
+      await initNotifications();
+      await FileDownloader().resetUpdates();
+      await db.delete(db.assets).go();
+      await db.delete(db.packages).go();
+      await db.delete(db.listItems).go();
+      await cacheEntries(db, [
+        for (var id = 1; id <= 8; id++)
+          ApiEntry(
+            id: id,
+            text: 'Wort $id',
+            type: 'word',
+            description: null,
+            language: 'DGS',
+            currentVideo: ApiVideo(
+              id: id,
+              videoUrl: 'http://127.0.0.1:${server.port}/$id.mp4',
+            ),
+            videos: null,
+          ),
+      ]);
+      await ensureSystemLists(db);
+      await addToList(db, 'favourites', [for (var id = 1; id <= 8; id++) id]);
+      manager = Downloads(db);
+      downloads = manager;
+      await manager.start();
+    });
+
+    tearDown(() async {
+      await manager.cancelPackage(package.id);
+      await manager.removeDownloads([for (var id = 1; id <= 8; id++) id]);
+      await manager.dispose();
+      await server.close(force: true);
+    });
+
+    Future<void> expectAll() async {
+      final row = await settled(package.id);
+      expect(row.status, PackageStatus.done);
+      expect(row.error, isNull);
+      expect(await db.select(db.assets).get(), hasLength(8));
+    }
+
+    // Files on their way belong to two runs for a moment.
+    for (final wait in [0, 1000, 1500]) {
+      testWidgets('all arrive when it goes on $wait ms after a pause', (
+        _,
+      ) async {
+        await manager.startPackage(package);
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await manager.pausePackage(package.id);
+        await Future<void>.delayed(Duration(milliseconds: wait));
+        await manager.resumeById(package.id);
+        await expectAll();
+      });
+    }
+
+    testWidgets('all arrive when a package is tapped again', (_) async {
+      await manager.startPackage(package);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await manager.startPackage(package);
+      await expectAll();
+    });
+  });
+
   testWidgets('the reminder can be scheduled and taken back', (_) async {
     await initNotifications();
 

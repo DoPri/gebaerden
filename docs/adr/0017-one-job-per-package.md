@@ -16,7 +16,7 @@ On Android a package is one job, `PackageJob.kt`. From Android 14 on it is a use
 
 Dart writes a package's plan to `packages/<id>.json`. Its job fetches what is missing with four connections, appends each file's outcome to `packages/<id>.json.log` and shows progress itself. While open, DGS Lernen reads that log once a second. Notification buttons write to it as well, so they work without Dart.
 
-A file refused by its server is logged as failed. Without a network or an answering server a job ends with nothing logged, and Android starts it again later.
+A file refused by its server is logged as failed. Without a network or an answering server a job ends with nothing logged, and Android starts it again later. On a full device it logs `full` and ends, and an error message says so.
 
 iOS keeps `background_downloader`, because iOS runs a long list of transfers by itself. Both sides implement `PackageQueue`.
 

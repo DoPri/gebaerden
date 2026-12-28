@@ -15,9 +15,9 @@ class MediaFile {
   });
 
   factory MediaFile.fromJson(Map<String, dynamic> json) => MediaFile(
-    videoId: json['videoId'] as int,
+    videoId: (json['videoId'] as num).toInt(),
     kind: AssetKind.values.byName(json['kind'] as String),
-    entryId: json['entryId'] as int,
+    entryId: (json['entryId'] as num).toInt(),
     url: json['url'] as String,
   );
 
@@ -103,10 +103,11 @@ abstract interface class PackageQueue {
   /// True when a platform shows a notification for running packages itself.
   bool get showsProgress;
 
+  /// Drops what an earlier start left behind for any other package.
   Future<void> start(Set<String> running);
 
-  /// [fresh] forgets an earlier run, otherwise only what is missing is added.
-  Future<void> put(PackagePlan plan, CancelToken run, {required bool fresh});
+  /// Adds only what is missing. For a new plan, [stop] and [forget] come first.
+  Future<void> put(PackagePlan plan, CancelToken run);
 
   /// By [MediaFile.name]. Files nobody has heard of are missing.
   Future<Map<String, FileState>> states(String id);

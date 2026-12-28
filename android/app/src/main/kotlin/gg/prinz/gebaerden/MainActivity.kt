@@ -36,6 +36,10 @@ class MainActivity : FlutterActivity() {
                     PackageJob.stop(applicationContext, call.argument("id")!!)
                     result.success(null)
                 }
+                "keep" -> {
+                    PackageJob.keep(applicationContext, call.argument("ids")!!)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
