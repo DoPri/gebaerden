@@ -5,7 +5,10 @@ import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/srs/stats.dart';
+import 'package:gebaerden/ui/calendar_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'harness.dart';
 import 'support.dart';
 
 void main() {
@@ -181,6 +184,72 @@ void main() {
       // Validates calendar-day calculation across 25-hour DST fall-back day.
       final stats = await collectStats(db, now: DateTime(2026, 10, 25, 12));
       expect(stats.forecast[1].count, 1);
+    });
+  });
+
+  group('calendar', () {
+    Future<void> answers(DateTime at, int times) async {
+      final card = await getOrCreateCard(db, 1, Direction.recognition);
+      for (var i = 0; i < times; i++) {
+        await gradeCard(db, card, f.Rating.good, now: at);
+      }
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(
+        await harness(db, CalendarScreen(db: db, now: today)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('adds up a year and each month', (tester) async {
+      await answers(DateTime(2026, 3, 29, 0, 5), 2);
+      await answers(DateTime(2026, 3, 29, 23, 55), 1);
+      await answers(DateTime(2026, 3, 30, 12), 1);
+      await answers(DateTime(2026, 8, 7, 9), 1);
+      await open(tester);
+
+      expect(
+        find.text('Du hast an 3 Tagen gelernt und 5 Karten beantwortet.'),
+        findsOneWidget,
+      );
+      expect(find.text('2 Tage'), findsOneWidget);
+      expect(find.text('1 Tag'), findsOneWidget);
+      expect(find.text('0 Tage'), findsNWidgets(10));
+      await drain(tester);
+    });
+
+    testWidgets('turns back as far as there are answers', (tester) async {
+      await answers(DateTime(2025, 12, 31, 12), 1);
+      await open(tester);
+      expect(
+        find.text('In diesem Jahr hast du noch nicht gelernt.'),
+        findsOneWidget,
+      );
+
+      IconButton button(String tooltip) => tester.widget(
+        find.widgetWithIcon(
+          IconButton,
+          tooltip == 'Voriges Jahr' ? Icons.chevron_left : Icons.chevron_right,
+        ),
+      );
+      expect(button('Nächstes Jahr').onPressed, isNull);
+
+      await tester.tap(find.byTooltip('Voriges Jahr'));
+      await tester.pumpAndSettle();
+      expect(find.text('2025'), findsOneWidget);
+      expect(
+        find.text('Du hast an 1 Tag gelernt und 1 Karte beantwortet.'),
+        findsOneWidget,
+      );
+      expect(button('Voriges Jahr').onPressed, isNull);
+      await drain(tester);
+    });
+
+    test('a day counts from midnight to midnight', () async {
+      await answers(DateTime(2026, 10, 25, 0, 1), 1);
+      await answers(DateTime(2026, 10, 25, 23, 59), 1);
+      expect(await reviewsPerDay(db), {DateTime(2026, 10, 25): 2});
     });
   });
 }

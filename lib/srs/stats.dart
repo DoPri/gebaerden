@@ -47,20 +47,26 @@ int streakFrom(Set<DateTime> days, DateTime today) {
   return streak;
 }
 
+Future<Map<DateTime, int>> reviewsPerDay(AppDatabase db) async {
+  final at = db.reviews.reviewedAt;
+  final rows = await (db.selectOnly(db.reviews)..addColumns([at])).get();
+
+  final days = <DateTime, int>{};
+  for (final row in rows) {
+    final key = _day(row.read(at)!);
+    days[key] = (days[key] ?? 0) + 1;
+  }
+  return days;
+}
+
 Future<Stats> collectStats(
   AppDatabase db, {
   DateTime? now,
   int historyDays = 14,
 }) async {
   final today = _day(now ?? DateTime.now());
-  final reviews = await db.select(db.reviews).get();
+  final reviewed = await reviewsPerDay(db);
   final cards = await db.select(db.cards).get();
-
-  final reviewed = <DateTime, int>{};
-  for (final review in reviews) {
-    final key = _day(review.reviewedAt);
-    reviewed[key] = (reviewed[key] ?? 0) + 1;
-  }
 
   final due = <DateTime, int>{};
   for (final card in cards) {

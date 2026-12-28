@@ -207,6 +207,7 @@ void main() {
         '/listen/LISTE',
         '/listen/LISTE/ueben',
         '/schwierig',
+        '/kalender',
         '/mehr',
         '/offline',
         '/eintrag/1',

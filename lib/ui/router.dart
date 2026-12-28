@@ -7,6 +7,7 @@ import '../packages/manager.dart';
 import '../srs/charset.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
+import 'calendar_screen.dart';
 import 'charset_screen.dart';
 import 'compare_screen.dart';
 import 'dictionary_screen.dart';
@@ -91,6 +92,11 @@ GoRouter buildRouter(AppDatabase db) {
           path: '/offline',
           builder: (_, _) => OfflineScreen(db: db),
         ),
+      GoRoute(
+        parentNavigatorKey: rootKey,
+        path: '/kalender',
+        builder: (_, _) => CalendarScreen(db: db),
+      ),
       GoRoute(
         parentNavigatorKey: rootKey,
         path: '/fingeralphabet',

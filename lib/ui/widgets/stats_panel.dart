@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show TableUpdateQuery;
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../db/database.dart';
@@ -68,6 +69,12 @@ class _StatsPanelState extends State<StatsPanel> with LiveReload<StatsPanel> {
         const SectionLabel('Letzte 14 Tage'),
         const SizedBox(height: 8),
         _Bars(days: stats.history, filled: true),
+        const SizedBox(height: 14),
+        AppButton(
+          label: 'Lernkalender',
+          icon: Icons.calendar_month_outlined,
+          onPressed: () => context.push('/kalender'),
+        ),
         const SizedBox(height: 22),
         const SectionLabel('Kommende 7 Tage'),
         const SizedBox(height: 8),
