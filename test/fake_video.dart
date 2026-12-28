@@ -39,6 +39,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
     VideoPlayerPlatform.instance = this;
   }
 
+  void moveTo(int playerId, Duration position) =>
+      _positions[playerId] = position;
+
   void finish(int playerId) {
     _positions[playerId] = duration;
     _events[playerId]?.add(VideoEvent(eventType: VideoEventType.completed));

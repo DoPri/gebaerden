@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,10 @@ const _speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5];
 
 // Frame duration at 25 fps.
 const _step = Duration(milliseconds: 40);
+
+const _shortest = Duration(milliseconds: 200);
+
+Duration _millis(double value) => Duration(milliseconds: value.round());
 
 class SignVideo extends StatefulWidget {
   const SignVideo({
@@ -52,6 +57,10 @@ class _SignVideoState extends State<SignVideo> {
   var _ended = false;
   var _broken = false;
 
+  /// Which part to repeat, in milliseconds.
+  RangeValues? _section;
+  Timer? _cut;
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +75,7 @@ class _SignVideoState extends State<SignVideo> {
 
   @override
   void dispose() {
+    _cut?.cancel();
     _player?.removeListener(_onTick);
     _player?.dispose();
     super.dispose();
@@ -124,6 +134,7 @@ class _SignVideoState extends State<SignVideo> {
       _poster = poster;
       _ended = false;
       _broken = false;
+      _section = null;
     });
     widget.onPlayer?.call(next);
     await shown?.dispose();
@@ -140,6 +151,7 @@ class _SignVideoState extends State<SignVideo> {
       _player = null;
       _poster = poster;
       _broken = true;
+      _section = null;
     });
     widget.onPlayer?.call(null);
     await old?.dispose();
@@ -157,6 +169,57 @@ class _SignVideoState extends State<SignVideo> {
       _ended = true;
       widget.onEnded?.call();
     }
+    _repeat(player);
+  }
+
+  // Positions arrive every 100 ms, so a last stretch runs on a timer.
+  void _repeat(VideoPlayerController player) {
+    final section = _section;
+    if (section == null || _cut != null || !player.value.isPlaying) return;
+
+    final at = player.value.position.inMilliseconds;
+    final left = at < section.start - _step.inMilliseconds
+        ? 0
+        : (section.end - at) / player.value.playbackSpeed;
+    if (left > 150) return;
+    _cut = Timer(Duration(milliseconds: max(0, left.round())), () async {
+      if (identical(player, _player) && player.value.isPlaying) {
+        await player.seekTo(_millis(_section?.start ?? 0));
+      }
+      _cut = null;
+    });
+  }
+
+  Future<void> _toggleSection() async {
+    final player = _player;
+    if (player == null) return;
+    final loop = widget.loop ?? SettingsScope.of(context).loop;
+    setState(
+      () => _section = _section == null
+          ? RangeValues(0, player.value.duration.inMilliseconds.toDouble())
+          : null,
+    );
+    // Without looping a player would stop when its clip ends.
+    await player.setLooping(_section != null || loop);
+  }
+
+  // Shows which frame a moved handle is on until it is let go.
+  Future<void> _dragSection(RangeValues next) async {
+    final old = _section;
+    final player = _player;
+    if (old == null || player == null) return;
+    if (next.end - next.start < _shortest.inMilliseconds) return;
+    setState(() => _section = next);
+    await player.pause();
+    await player.seekTo(_millis(next.end != old.end ? next.end : next.start));
+  }
+
+  Future<void> _playSection(RangeValues _) async {
+    final player = _player;
+    final section = _section;
+    if (player == null || section == null) return;
+    await player.seekTo(_millis(section.start));
+    await player.play();
   }
 
   Future<void> _seekBy(Duration delta) async {
@@ -215,13 +278,24 @@ class _SignVideoState extends State<SignVideo> {
             ),
           if (widget.controls)
             if (player == null)
-              const _Controls(player: null, onStep: null)
+              const _Controls(player: null)
             else
               ValueListenableBuilder(
                 valueListenable: player,
-                builder: (context, _, _) =>
-                    _Controls(player: player, onStep: _seekBy),
+                builder: (context, _, _) => _Controls(
+                  player: player,
+                  onStep: _seekBy,
+                  section: _section != null,
+                  onSection: _toggleSection,
+                ),
               ),
+          if (_section case final section?)
+            _Section(
+              section: section,
+              length: player!.value.duration,
+              onChanged: _dragSection,
+              onChangeEnd: _playSection,
+            ),
           _Credits(video: widget.video, license: license),
         ],
       ),
@@ -254,10 +328,17 @@ class _Poster extends StatelessWidget {
 }
 
 class _Controls extends StatelessWidget {
-  const _Controls({required this.player, required this.onStep});
+  const _Controls({
+    required this.player,
+    this.onStep,
+    this.section = false,
+    this.onSection,
+  });
 
   final VideoPlayerController? player;
   final Future<void> Function(Duration)? onStep;
+  final bool section;
+  final VoidCallback? onSection;
 
   @override
   Widget build(BuildContext context) {
@@ -325,10 +406,19 @@ class _Controls extends StatelessWidget {
                 icon: Icons.repeat,
                 label: 'Endlosschleife',
                 active: settings.loop,
-                onTap: () async {
-                  await settings.set('loop', !settings.loop);
-                  await player?.setLooping(settings.loop);
-                },
+                // A section always repeats.
+                onTap: section
+                    ? null
+                    : () async {
+                        await settings.set('loop', !settings.loop);
+                        await player?.setLooping(settings.loop);
+                      },
+              ),
+              VideoButton(
+                icon: Icons.content_cut,
+                label: 'Abschnitt wiederholen',
+                active: section,
+                onTap: onSection,
               ),
               SpeedMenu(players: [?player]),
             ],
@@ -408,6 +498,59 @@ class SpeedMenu extends StatelessWidget {
 
   static String _label(double speed) =>
       '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2).replaceAll('.', ',')}x';
+}
+
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.section,
+    required this.length,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  final RangeValues section;
+  final Duration length;
+  final ValueChanged<RangeValues> onChanged;
+  final ValueChanged<RangeValues> onChangeEnd;
+
+  static String _seconds(double millis) =>
+      (millis / 1000).toStringAsFixed(1).replaceAll('.', ',');
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final end = length.inMilliseconds;
+
+    return Column(
+      children: [
+        SliderTheme(
+          data: SliderThemeData(
+            activeTrackColor: c.accent,
+            inactiveTrackColor: c.surface2,
+            thumbColor: c.accent,
+            activeTickMarkColor: Colors.transparent,
+            inactiveTickMarkColor: Colors.transparent,
+          ),
+          child: RangeSlider(
+            values: section,
+            max: end.toDouble(),
+            divisions: max(1, end ~/ _step.inMilliseconds),
+            semanticFormatterCallback: (value) => '${_seconds(value)} Sekunden',
+            onChanged: onChanged,
+            onChangeEnd: onChangeEnd,
+          ),
+        ),
+        Text(
+          section.start == 0 && section.end == end
+              ? 'Bewege die Punkte, um Anfang und Ende festzulegen.'
+              : 'Abschnitt von ${_seconds(section.start)} bis '
+                    '${_seconds(section.end)} Sekunden',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
+        ),
+      ],
+    );
+  }
 }
 
 class _Credits extends StatelessWidget {

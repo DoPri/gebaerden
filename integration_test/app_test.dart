@@ -15,6 +15,7 @@ import 'package:gebaerden/srs/charset.dart';
 import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/topics.dart';
 import 'package:gebaerden/ui/compare_screen.dart';
+import 'package:gebaerden/ui/widgets/sign_video.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -114,6 +115,59 @@ void main() {
       }
       expect(ready(), isTrue);
     }
+
+    testWidgets('a section repeats without leaving its ends', (tester) async {
+      final entry = await variants();
+      VideoPlayerController? player;
+      await show(
+        tester,
+        Scaffold(
+          body: ListView(
+            children: [
+              SignVideo(
+                db: db,
+                video: entry.currentVideo!,
+                label: 'Haus',
+                onPlayer: (next) => player = next,
+              ),
+            ],
+          ),
+        ),
+      );
+      await until(tester, () => player != null);
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pump();
+
+      RangeSlider slider() => tester.widget(find.byType(RangeSlider));
+      slider().onChanged!(RangeValues(1000, slider().max));
+      await tester.pump();
+      slider().onChanged!(const RangeValues(1000, 1800));
+      await tester.pump();
+      slider().onChangeEnd!(slider().values);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final seen = [
+        for (final [at] in await positions(
+          tester,
+          () => [player!],
+          const Duration(seconds: 6),
+        ))
+          at,
+      ];
+      final jumps = [
+        for (var i = 1; i < seen.length; i++)
+          if (seen[i] < seen[i - 1] - 300) seen[i],
+      ];
+      debugPrint(
+        'section: ${seen.length} samples, ${seen.reduce(min)} to '
+        '${seen.reduce(max)} ms, jumps to $jumps, '
+        '${seen.where((at) => at < 1040).length} samples below 1040 ms',
+      );
+      // A jump takes an emulator about a second, so only a few fit in.
+      expect(jumps.length, greaterThan(1));
+      expect(seen.reduce(min), greaterThan(940));
+      expect(seen.reduce(max), lessThan(1900));
+    });
 
     testWidgets('two variants run in step and start over together', (
       tester,

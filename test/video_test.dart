@@ -401,4 +401,83 @@ void main() {
     );
     expect(box.constraints.maxHeight, lessThan(double.infinity));
   });
+
+  group('a section', () {
+    RangeSlider slider(WidgetTester tester) =>
+        tester.widget(find.byType(RangeSlider));
+
+    Future<void> cut(WidgetTester tester, double start, double end) async {
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      slider(tester).onChanged!(RangeValues(start, 2000));
+      await tester.pumpAndSettle();
+      slider(tester).onChanged!(RangeValues(start, end));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('dragging a handle shows its frame', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+
+      expect(player.calls, containsAllInOrder(['seekTo:400', 'seekTo:1200']));
+      expect(player.calls.last, 'seekTo:1200');
+      expect(find.text('Abschnitt von 0,4 bis 1,2 Sekunden'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('a clip jumps back when its section ends', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+      slider(tester).onChangeEnd!(slider(tester).values);
+      await tester.pump();
+      player.calls.clear();
+
+      player.moveTo(0, const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(player.calls, isEmpty);
+
+      // 50 ms are left, which is less than until another report.
+      player.moveTo(0, const Duration(milliseconds: 1150));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(player.calls, isEmpty);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(player.calls, ['seekTo:400']);
+      await drain(tester);
+    });
+
+    testWidgets('a paused clip stays where it is', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+      player.calls.clear();
+      player.moveTo(0, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(player.calls, isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('it repeats without endless looping and gives that back', (
+      tester,
+    ) async {
+      await db
+          .into(db.settings)
+          .insert(const StoredSetting(key: 'loop', value: false));
+      await open(tester);
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'setLooping:true');
+
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'setLooping:false');
+      expect(find.byType(RangeSlider), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('it cannot shrink to nothing', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 500);
+      expect(slider(tester).values, const RangeValues(400, 2000));
+      await drain(tester);
+    });
+  });
 }
