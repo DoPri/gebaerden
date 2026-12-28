@@ -1,9 +1,6 @@
 key.json
 
 # Local tooling
-.codegraph/
-.cursor/
-.omo/
 test-results/
 
 # Created by https://www.toptal.com/developers/gitignore/api/dart,flutter,android,fastlane,ruby,androidstudio
