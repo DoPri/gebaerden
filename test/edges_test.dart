@@ -335,6 +335,10 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Eigene Farbe'));
       await tester.pumpAndSettle();
       expect(find.byType(ColorPicker), findsOneWidget);
+      // Our default colour in hue, saturation and lightness.
+      for (final text in ['HSL', 'H', 'S', 'L', '35°', '80%', '33%']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
 
       final area = tester.getRect(find.byType(ColorPicker));
       await tester.tapAt(Offset(area.left + 20, area.top + 20));

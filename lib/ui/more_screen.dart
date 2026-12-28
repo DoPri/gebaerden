@@ -295,14 +295,19 @@ class _AccentDialogState extends State<_AccentDialog> {
       backgroundColor: c.surface,
       title: const Text('Akzentfarbe'),
       content: SingleChildScrollView(
-        child: ColorPicker(
-          pickerColor: _color,
-          onColorChanged: (color) => setState(() => _color = color),
-          enableAlpha: false,
-          // Its label dropdown needs a Material library that Flutter deprecated.
-          labelTypes: const [],
-          pickerAreaBorderRadius: BorderRadius.circular(4),
-          portraitOnly: true,
+        child: Column(
+          children: [
+            ColorPicker(
+              pickerColor: _color,
+              onColorChanged: (color) => setState(() => _color = color),
+              enableAlpha: false,
+              // Its own label needs a Material library that Flutter deprecated.
+              labelTypes: const [],
+              pickerAreaBorderRadius: BorderRadius.circular(4),
+              portraitOnly: true,
+            ),
+            _HslValues(_color),
+          ],
         ),
       ),
       actions: [
@@ -314,6 +319,46 @@ class _AccentDialogState extends State<_AccentDialog> {
           onPressed: () => Navigator.pop(context, _color.toARGB32()),
           child: const Text('Übernehmen'),
         ),
+      ],
+    );
+  }
+}
+
+class _HslValues extends StatelessWidget {
+  const _HslValues(this.color);
+
+  final Color color;
+
+  static String _percent(double value) => '${(value * 100).round()}%';
+
+  @override
+  Widget build(BuildContext context) {
+    final hsl = HSLColor.fromColor(color);
+    final style = Theme.of(context).textTheme.bodyLarge;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('HSL', style: style),
+        const SizedBox(width: 24),
+        for (final (name, value) in [
+          ('H', '${hsl.hue.round()}°'),
+          ('S', _percent(hsl.saturation)),
+          ('L', _percent(hsl.lightness)),
+        ])
+          MergeSemantics(
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 28),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                children: [
+                  Text(name, style: style),
+                  const SizedBox(height: 10),
+                  Text(value),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
