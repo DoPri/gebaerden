@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show TableUpdateQuery;
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/client.dart';
 import '../api/queries.dart';
@@ -40,6 +40,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   var _busy = false;
   var _failed = false;
   var _rolling = false;
+  var _rollFailed = false;
 
   @override
   void initState() {
@@ -69,14 +70,17 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   }
 
   Future<void> _roll() async {
-    setState(() => _rolling = true);
+    setState(() {
+      _rolling = true;
+      _rollFailed = false;
+    });
     try {
       final entry = await randomEntry();
       if (entry == null || !mounted) return;
       final row = (await cacheEntries(widget.db, [entry])).single;
       if (mounted) await context.push('/eintrag/${row.id}');
     } on Exception {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) setState(() => _rollFailed = true);
     } finally {
       if (mounted) setState(() => _rolling = false);
     }
@@ -144,7 +148,14 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     } on Cancelled {
       return;
     } on Exception {
-      if (mounted && _query == query) setState(() => _failed = true);
+      // Hits of an earlier query would pass for an answer to this one.
+      final cached = await cachedMatches(widget.db, query);
+      if (mounted && _query == query) {
+        setState(() {
+          _hits = cached;
+          _failed = true;
+        });
+      }
     } finally {
       if (mounted && _query == query) setState(() => _busy = false);
     }
@@ -170,6 +181,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
             _ when _query.isEmpty => _Start(
               recent: _recent,
               rolling: _rolling,
+              rollFailed: _rollFailed,
               onRoll: _roll,
               onRepeat: _repeat,
               onClearRecent: () async {
@@ -249,6 +261,7 @@ class _Start extends StatelessWidget {
   const _Start({
     required this.recent,
     required this.rolling,
+    required this.rollFailed,
     required this.onRoll,
     required this.onRepeat,
     required this.onClearRecent,
@@ -257,6 +270,7 @@ class _Start extends StatelessWidget {
 
   final List<RecentItem> recent;
   final bool rolling;
+  final bool rollFailed;
   final VoidCallback onRoll;
   final ValueChanged<RecentItem> onRepeat;
   final VoidCallback onClearRecent;
@@ -290,6 +304,12 @@ class _Start extends StatelessWidget {
             ],
           ),
         ),
+        if (rollFailed)
+          const Note(
+            'Es konnte keine Gebärde geladen werden. '
+            'Bitte überprüfe deine Verbindung.',
+            problem: true,
+          ),
         const SizedBox(height: 24),
 
         if (recent.isNotEmpty) ...[
@@ -301,7 +321,7 @@ class _Start extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 14,
+                    vertical: 17,
                   ),
                   child: Text(
                     'Leeren',
@@ -403,23 +423,9 @@ class _NewestScreenState extends State<NewestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          'Neu im Wörterbuch',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (true) {
+    return DetailScaffold(
+      title: 'Neu im Wörterbuch',
+      body: switch (true) {
         _ when _entries.isNotEmpty => EntryListView(
           db: widget.db,
           entries: _entries,
@@ -431,7 +437,7 @@ class _NewestScreenState extends State<NewestScreen> {
           problem: true,
         ),
         _ => const Note('Nichts gefunden.'),
-      }),
+      },
     );
   }
 }

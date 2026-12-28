@@ -5,13 +5,17 @@ import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
+import 'package:gebaerden/db/notes.dart';
 import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/media/variants.dart';
 import 'package:gebaerden/platform/notify.dart';
+import 'package:gebaerden/search/corpus.dart';
+import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'harness.dart';
 import 'support.dart';
@@ -66,6 +70,71 @@ void main() {
     final settings = await fresh.select(fresh.settings).get();
     expect(settings.firstWhere((s) => s.key == 'newPerDay').value, 7);
     expect(await fresh.select(fresh.variants).get(), hasLength(1));
+  });
+
+  group('notes', () {
+    Future<void> put(AppDatabase target, String body, DateTime at) => target
+        .into(target.notes)
+        .insertOnConflictUpdate(
+          StoredNote(entryId: 1, body: body, updatedAt: at),
+        );
+
+    test('merging keeps a later text, whichever side has it', () async {
+      final other = testDb();
+      addTearDown(other.close);
+      await put(db, 'alt', DateTime(2026, 5));
+      await put(other, 'neu', DateTime(2026, 6));
+
+      await importBackup(db, await exportBackup(other), ImportMode.merge);
+      expect(await getNote(db, 1), 'neu');
+
+      await put(db, 'am neuesten', DateTime(2026, 7));
+      await importBackup(db, await exportBackup(other), ImportMode.merge);
+      expect(await getNote(db, 1), 'am neuesten');
+
+      await importBackup(db, await exportBackup(other), ImportMode.replace);
+      expect(await getNote(db, 1), 'neu');
+    });
+
+    test('a file without notes leaves existing ones alone', () async {
+      await saveNote(db, 1, 'bleibt');
+      final other = testDb();
+      addTearDown(other.close);
+      await seed(other);
+      final text = await exportBackup(other);
+      expect(sectionsIn(text), isNot(contains(BackupSection.notes)));
+
+      await importBackup(
+        db,
+        text,
+        ImportMode.replace,
+        sections: sectionsIn(text),
+      );
+      expect(await getNote(db, 1), 'bleibt');
+    });
+
+    test('a word behind a note is fetched again', () async {
+      await saveNote(db, 77, 'Notiz');
+      expect(await missingEntryIds(db), [77]);
+    });
+  });
+
+  test('a backup folder belongs to one device', () async {
+    const mine = StoredSetting(key: 'device:backup', value: {'folder': 'a'});
+    await db.into(db.settings).insert(mine);
+    final other = testDb();
+    addTearDown(other.close);
+    await other
+        .into(other.settings)
+        .insert(const StoredSetting(key: 'device:backup', value: 'fremd'));
+
+    expect(await exportBackup(db), isNot(contains('device:backup')));
+    final text = (await exportBackup(other)).replaceFirst(
+      '"settings":[',
+      '"settings":[{"key":"device:backup","value":"fremd"}',
+    );
+    await importBackup(db, text, ImportMode.replace);
+    expect((await db.select(db.settings).get()).single.value, mine.value);
   });
 
   test('the due date survives to the microsecond', () async {
@@ -302,6 +371,164 @@ void main() {
     );
     expect(await restoreEntries(fresh), 2);
     expect(await missingEntryIds(fresh), isEmpty);
+  });
+
+  test(
+    'a half loaded dictionary is not marked complete by an import',
+    () async {
+      const marker = StoredSetting(key: 'index:synced', value: true);
+      await db.into(db.settings).insert(marker);
+      final text = await exportBackup(db);
+      // Files written before this was filtered still carry a marker.
+      final old = jsonEncode({
+        ...jsonDecode(text) as Map<String, dynamic>,
+        'settings': [marker.toJson()],
+      });
+
+      for (final file in [text, old]) {
+        final fresh = testDb();
+        addTearDown(fresh.close);
+        await importBackup(fresh, file, ImportMode.replace);
+        expect(await dictionarySynced(fresh), isFalse);
+      }
+
+      await importBackup(db, text, ImportMode.replace);
+      expect(await dictionarySynced(db), isTrue);
+    },
+  );
+
+  test('a malformed section is refused, not thrown at', () {
+    final broken = jsonEncode({'schema': backupSchema, 'lists': 'kaputt'});
+    expect(() => sectionsIn(broken), throwsA(isA<BackupError>()));
+  });
+
+  test('rows that cannot work are refused and change nothing', () async {
+    await seed(db);
+    final good = jsonDecode(await exportBackup(db)) as Map<String, dynamic>;
+    Map<String, dynamic> first(String key) =>
+        (good[key] as List).first as Map<String, dynamic>;
+    final before = await exportBackup(db);
+
+    for (final (key, change) in [
+      ('cards', {'state': 9}),
+      ('cards', {'id': '1:unbekannt'}),
+      ('reviews', {'before': 'kein json'}),
+      ('reviews', {'rating': 7}),
+      ('reminders', {'listId': 'x', 'days': '', 'hour': 8, 'minute': 0}),
+      ('reminders', {'listId': 'x', 'days': '1', 'hour': 99, 'minute': 0}),
+    ]) {
+      final row = key == 'reminders' ? change : {...first(key), ...change};
+      await expectLater(
+        () => importBackup(
+          db,
+          jsonEncode({
+            ...good,
+            key: [row],
+          }),
+          ImportMode.replace,
+        ),
+        throwsA(isA<BackupError>()),
+        reason: '$key $change',
+      );
+    }
+    final after = jsonDecode(await exportBackup(db)) as Map<String, dynamic>;
+    expect(
+      after..remove('exportedAt'),
+      (jsonDecode(before) as Map<String, dynamic>)..remove('exportedAt'),
+    );
+  });
+
+  test('a speed no player can run is brought into range', () async {
+    for (final value in [0, 40]) {
+      await db
+          .into(db.settings)
+          .insertOnConflictUpdate(StoredSetting(key: 'speed', value: value));
+      final settings = AppSettings(db);
+      await settings.load();
+      expect(settings.speed, inInclusiveRange(0.25, 2));
+    }
+  });
+
+  test('merging keeps a newer name and its order on this device', () async {
+    final list = await createList(db, 'Alt');
+    await addToList(db, list.id, [1, 2]);
+    final text = await exportBackup(db);
+
+    await removeFromList(db, list.id, [1]);
+    await addToList(db, list.id, [1]);
+    await renameList(db, list.id, 'Neu');
+    await importBackup(db, text, ImportMode.merge);
+
+    expect((await allLists(db)).map((l) => l.name), contains('Neu'));
+    expect(await listEntryIds(db, list.id), [2, 1]);
+  });
+
+  test('no reminder is left without its list', () async {
+    const morning = Reminder(days: {1}, hour: 8, minute: 0);
+    final mine = await createList(db, 'Meine');
+    await addReminder(db, mine.id, morning);
+    final other = testDb();
+    addTearDown(other.close);
+    final theirs = await createList(other, 'Andere');
+    await addReminder(other, theirs.id, morning);
+    final text = await exportBackup(other);
+
+    await importBackup(
+      db,
+      text,
+      ImportMode.merge,
+      sections: {BackupSection.reminders},
+    );
+    expect((await allReminders(db)).map((r) => r.listId), [mine.id]);
+
+    await importBackup(
+      db,
+      text,
+      ImportMode.replace,
+      sections: {BackupSection.lists},
+    );
+    expect(await allReminders(db), isEmpty);
+  });
+
+  test('a summary counts only what was taken', () async {
+    await seed(db);
+    final summary = await importBackup(
+      testDb(),
+      await exportBackup(db),
+      ImportMode.merge,
+      sections: {BackupSection.progress},
+    );
+    expect(summary.cards, 1);
+    expect(summary.lists, 0);
+  });
+
+  test('a word gone upstream does not keep others away', () async {
+    await seed(db);
+    final fresh = testDb();
+    addTearDown(fresh.close);
+    await importBackup(fresh, await exportBackup(db), ImportMode.replace);
+    useClient(
+      MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'data': {
+              'e0': {'id': 1, 'text': 'Hallo'},
+              'e1': null,
+            },
+            'errors': [
+              {
+                'message': 'Not found',
+                'path': ['e1'],
+              },
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+
+    expect(await restoreEntries(fresh), 1);
+    expect((await getEntry(fresh, 1))?.word, 'Hallo');
   });
 
   test('restoring does nothing when everything is there', () async {

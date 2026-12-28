@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -12,6 +11,7 @@ import 'package:gebaerden/ui/offline_screen.dart';
 import 'package:gebaerden/ui/shell.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:gebaerden/ui/widgets/stats_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'support.dart';
@@ -53,6 +53,31 @@ void main() {
       await settle(tester);
 
       expect(find.widgetWithText(EntryRow, 'Haus'), findsOneWidget);
+    });
+
+    testWidgets('a failed request does not leave earlier hits standing', (
+      tester,
+    ) async {
+      stubApi({
+        'search': [
+          {'id': 1, 'text': 'Haus', 'currentVideo': sampleVideo.toJson()},
+        ],
+      });
+      await tester.pumpWidget(await harness(db, DictionaryScreen(db: db)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Haus');
+      await settle(tester);
+
+      stubApiFailure();
+      await tester.enterText(find.byType(TextField), 'Xylophon');
+      await settle(tester);
+
+      expect(find.widgetWithText(EntryRow, 'Haus'), findsNothing);
+      expect(
+        find.textContaining('Die Suche hat nicht funktioniert.'),
+        findsOneWidget,
+      );
+      await drain(tester);
     });
 
     testWidgets('a failed request says so', (tester) async {
@@ -175,6 +200,38 @@ void main() {
       );
       expect(find.widgetWithText(TextFormField, '7'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, '9'), findsOneWidget);
+    });
+
+    testWidgets('typing a budget keeps its field and cursor', (tester) async {
+      await seed(3);
+      final list = await createList(db, 'Küche');
+      await addToList(db, list.id, [1, 2]);
+      await tester.pumpWidget(
+        await harness(db, LearnScreen(db: db, listId: list.id)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Tageslimits dieser Liste'.toUpperCase()),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final field = find.byType(EditableText).first;
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pump();
+
+      for (final typed in ['1', '15']) {
+        tester.testTextInput.enterText(typed);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<EditableText>(field).focusNode.hasFocus,
+          isTrue,
+          reason: typed,
+        );
+      }
+      expect((await allLists(db)).last.newPerDay, 15);
+      await drain(tester);
     });
 
     testWidgets('a budget typed into the list is kept there', (tester) async {

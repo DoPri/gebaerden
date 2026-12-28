@@ -30,6 +30,7 @@ final _web = DriftWebOptions(
     Settings,
     Recents,
     Variants,
+    Notes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -40,12 +41,14 @@ class AppDatabase extends _$AppDatabase {
       AppDatabase(driftDatabase(name: 'gebaerden_test', web: _web));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      // A daily backup has its own connection and both have to wait their turn.
+      await customStatement('PRAGMA busy_timeout = 5000');
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -59,6 +62,7 @@ class AppDatabase extends _$AppDatabase {
           settings,
         )..where((t) => t.key.isIn(const ['reminders', 'reminderAt']))).go();
       }
+      if (from < 4) await m.createTable(notes);
     },
     onCreate: (m) async {
       await m.createAll();

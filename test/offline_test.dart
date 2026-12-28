@@ -23,10 +23,7 @@ void main() {
   late AppDatabase db;
   late FakeChannels channels;
 
-  setUpAll(() {
-    // Required before accessing FileDownloader singleton.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();
@@ -53,6 +50,14 @@ void main() {
     await settle(tester, steps: 2);
     await tester.tap(what);
     await settle(tester);
+  }
+
+  /// background_downloader queues its writes outside our fake clock.
+  Future<void> letThrough(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await settle(tester, steps: 1);
+    }
   }
 
   Future<StoredPackage?> package(String id) =>
@@ -133,6 +138,7 @@ void main() {
       await open(tester);
 
       await hit(tester, find.byTooltip('Fortsetzen'));
+      await letThrough(tester);
 
       expect((await package('entry:1'))?.status, PackageStatus.done);
       await drain(tester);
@@ -151,12 +157,80 @@ void main() {
     testWidgets('what went missing is written next to the bar', (tester) async {
       await queue('entry:1', 'Hallo', PackageStatus.running);
       await (db.update(db.packages)..where((t) => t.id.equals('entry:1')))
-          .write(const PackagesCompanion(error: Value('2 Dateien fehlen')));
+          .write(const PackagesCompanion(error: Value('2 Dateien fehlen.')));
       await open(tester);
 
-      expect(find.text('2 Dateien fehlen'), findsOneWidget);
+      expect(find.text('2 Dateien fehlen.'), findsOneWidget);
       await drain(tester);
     });
+  });
+
+  testWidgets('clearing asks first and can be waved off', (tester) async {
+    final file = File('${channels.tempDir.path}/951.mp4')
+      ..writeAsStringSync('x');
+    await db
+        .into(db.assets)
+        .insert(
+          StoredAsset(
+            videoId: 951,
+            kind: AssetKind.video,
+            entryId: 1,
+            localPath: file.path,
+            bytes: 5,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+    await queue('entry:1', 'Hallo', PackageStatus.running);
+    await open(tester);
+
+    await hit(tester, find.text('Leeren'));
+    expect(find.text('Downloads löschen?'), findsOneWidget);
+    await hit(tester, find.text('Abbrechen'));
+    await letThrough(tester);
+
+    expect(file.existsSync(), isTrue);
+    expect(await db.select(db.assets).get(), hasLength(1));
+    expect((await package('entry:1'))?.status, PackageStatus.running);
+    await drain(tester);
+  });
+
+  testWidgets('it says what a download takes and does', (tester) async {
+    await open(tester);
+
+    expect(find.text('Etwa 4.500 Gebärden, rund 900 MB.'), findsOneWidget);
+    expect(
+      find.text(
+        'Der Download läuft im Hintergrund weiter. Wird er unterbrochen, geht '
+        'es beim nächsten Öffnen der App weiter.',
+      ),
+      findsOneWidget,
+    );
+    await drain(tester);
+  });
+
+  testWidgets('clearing stops a package that is still running', (tester) async {
+    await db
+        .into(db.assets)
+        .insert(
+          StoredAsset(
+            videoId: 951,
+            kind: AssetKind.video,
+            entryId: 1,
+            localPath: '${channels.tempDir.path}/951.mp4',
+            bytes: 5,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+    await queue('entry:1', 'Hallo', PackageStatus.running);
+    await open(tester);
+
+    await hit(tester, find.text('Leeren'));
+    await hit(tester, find.text('Löschen'));
+    await letThrough(tester);
+
+    expect(await package('entry:1'), isNull);
+    expect(channels.stopped, contains('entry:1'));
+    await drain(tester);
   });
 
   testWidgets('clearing throws the files and the rows out', (tester) async {
@@ -179,6 +253,8 @@ void main() {
 
     await open(tester);
     await hit(tester, find.text('Leeren'));
+    await hit(tester, find.text('Löschen'));
+    await letThrough(tester);
 
     expect(file.existsSync(), isFalse);
     expect(await db.select(db.assets).get(), isEmpty);

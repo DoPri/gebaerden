@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -7,6 +6,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/ui/dictionary_screen.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'latest_test.dart' show stubIndex;
@@ -121,6 +121,10 @@ void main() {
       await settle(tester);
 
       expect(find.text('Zufällig'), findsOneWidget);
+      expect(
+        find.textContaining('Es konnte keine Gebärde geladen werden.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a page without videos leaves the screen alone', (

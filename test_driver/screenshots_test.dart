@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/main.dart';
@@ -8,6 +7,7 @@ import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'seed.dart';
 

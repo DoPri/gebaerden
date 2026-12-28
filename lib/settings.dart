@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'db/database.dart';
 import 'theme.dart';
@@ -31,6 +31,7 @@ class AppSettings extends ChangeNotifier {
   final Map<String, Object?> _values = Map.of(_defaults);
 
   Future<void> load() async {
+    _values.addAll(_defaults);
     for (final row in await _db.select(_db.settings).get()) {
       final fallback = _defaults[row.key];
       final value = row.value;
@@ -41,6 +42,7 @@ class AppSettings extends ChangeNotifier {
           : value.runtimeType == fallback.runtimeType;
       if (fits) _values[row.key] = value;
     }
+    notifyListeners();
   }
 
   Future<void> set(String key, Object? value) async {
@@ -70,7 +72,8 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setAccent(int value) => set('accent', value);
 
-  double get speed => _decimal('speed');
+  // An imported file may hold a speed that players refuse.
+  double get speed => _decimal('speed').clamp(0.25, 2);
   bool get loop => _read<bool>('loop');
   bool get mirror => _read<bool>('mirror');
   int get newPerDay => _whole('newPerDay');

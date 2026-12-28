@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show TableUpdateQuery;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../db/database.dart';
 import '../../media/media.dart';
@@ -13,6 +13,7 @@ class EntryRow extends StatelessWidget {
   const EntryRow({
     required this.entry,
     this.thumb,
+    this.hint,
     this.onTap,
     this.trailing,
     super.key,
@@ -20,6 +21,7 @@ class EntryRow extends StatelessWidget {
 
   final CachedEntry entry;
   final MediaSource? thumb;
+  final String? hint;
   final VoidCallback? onTap;
   final Widget? trailing;
 
@@ -47,9 +49,10 @@ class EntryRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 15),
                         ),
-                        if (!entry.hasVideo)
+                        if (hint ?? (entry.hasVideo ? null : 'Kein Video')
+                            case final hint?)
                           Text(
-                            'Kein Video',
+                            hint,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                       ],
@@ -118,6 +121,7 @@ class EntryListView extends StatefulWidget {
     required this.db,
     required this.entries,
     required this.onOpen,
+    this.hint,
     this.trailing,
     this.header,
     super.key,
@@ -126,7 +130,8 @@ class EntryListView extends StatefulWidget {
   final AppDatabase db;
   final List<CachedEntry> entries;
   final void Function(CachedEntry) onOpen;
-  final Widget Function(CachedEntry)? trailing;
+  final String Function(CachedEntry)? hint;
+  final Widget? Function(CachedEntry)? trailing;
   final Widget? header;
 
   @override
@@ -178,6 +183,7 @@ class _EntryListViewState extends State<EntryListView> {
         return EntryRow(
           entry: entry,
           thumb: _thumbs[entry.id],
+          hint: widget.hint?.call(entry),
           onTap: () => widget.onOpen(entry),
           trailing: widget.trailing?.call(entry),
         );

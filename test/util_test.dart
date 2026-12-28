@@ -88,20 +88,43 @@ void main() {
     test('rounds to a readable unit', () {
       expect(
         humanInterval(now.add(const Duration(minutes: 10)), now),
-        '10 min',
+        '10 Min.',
       );
-      expect(humanInterval(now.add(const Duration(hours: 5)), now), '5 h');
-      expect(humanInterval(now.add(const Duration(days: 12)), now), '12 d');
-      expect(humanInterval(now.add(const Duration(days: 200)), now), '7 mo');
-      expect(humanInterval(now.add(const Duration(days: 730)), now), '2.0 a');
+      expect(humanInterval(now.add(const Duration(hours: 5)), now), '5 Std.');
+      expect(humanInterval(now.add(const Duration(days: 12)), now), '12 Tage');
+      expect(
+        humanInterval(now.add(const Duration(days: 200)), now),
+        '7 Monate',
+      );
+      expect(humanInterval(now.add(const Duration(days: 730)), now), '2 Jahre');
+    });
+
+    test('one of a kind and fractions read as German', () {
+      expect(humanInterval(now.add(const Duration(days: 1)), now), '1 Tag');
+      expect(
+        humanInterval(now.add(const Duration(days: 45)), now),
+        '1,5 Monate',
+      );
+      expect(
+        humanInterval(now.add(const Duration(days: 450)), now),
+        '1,2 Jahre',
+      );
     });
 
     test('under a minute never becomes 0', () {
-      expect(humanInterval(now.add(const Duration(seconds: 5)), now), '1 min');
+      expect(humanInterval(now.add(const Duration(seconds: 5)), now), '1 Min.');
     });
 
     test('eleven and a half months already read as a year', () {
-      expect(humanInterval(now.add(const Duration(days: 350)), now), '1.0 a');
+      expect(humanInterval(now.add(const Duration(days: 350)), now), '1 Jahr');
     });
+  });
+
+  test('a moment is named as people say it', () {
+    final now = DateTime(2026, 3, 30, 1);
+    expect(whenDone(DateTime(2026, 3, 30, 0, 5), now), 'heute um 0:05 Uhr');
+    // Clocks went forward that night, which has only 23 hours.
+    expect(whenDone(DateTime(2026, 3, 29, 23, 5), now), 'gestern um 23:05 Uhr');
+    expect(whenDone(DateTime(2026, 3, 28, 9), now), 'am 28.3.2026 um 9:00 Uhr');
   });
 }

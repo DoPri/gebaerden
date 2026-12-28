@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
@@ -8,6 +7,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/ui/widgets/reminder_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';
@@ -86,6 +86,23 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('a screen reader hears which days are on', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await seed(const Reminder(days: {1}, hour: 8, minute: 0));
+    await open(tester);
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Montag')),
+      isSemantics(isSelected: true, isButton: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Dienstag')),
+      isSemantics(isSelected: false, isButton: true),
+    );
+    semantics.dispose();
+    await drain(tester);
+  });
+
   testWidgets('the last day cannot be switched off', (tester) async {
     await seed(const Reminder(days: {3}, hour: 7, minute: 30));
     await open(tester);
@@ -161,10 +178,12 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Die Benachrichtigungen müssen für diese App erlaubt werden.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Erlaube Benachrichtigungen'), findsOneWidget);
+
+    // Changing a reminder does not make a missing permission go away.
+    await tester.tap(find.bySemanticsLabel('Sonntag'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Erlaube Benachrichtigungen'), findsOneWidget);
     await drain(tester);
   });
 
@@ -207,7 +226,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(channels.scheduled.single['body'], contains('1'));
+    expect(channels.scheduled.single['body'], 'Eine Karte wartet auf dich.');
     await drain(tester);
   });
 

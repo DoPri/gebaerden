@@ -88,12 +88,25 @@ Future<List<ApiEntry>> fetchEntries(
     for (var i = 0; i < ids.length; i++)
       'e$i: entry(id: ${ids[i]}) { $_listFields }',
   ].join(' ');
-  final data = await gql('query { $fields }', cancel: cancel);
+  final data = await _existing(gql('query { $fields }', cancel: cancel));
   return [
     for (var i = 0; i < ids.length; i++)
       if (data['e$i'] != null)
         ApiEntry.fromJson(data['e$i'] as Map<String, dynamic>),
   ];
+}
+
+/// One entry deleted upstream must not take its whole batch with it.
+Future<Map<String, dynamic>> _existing(
+  Future<Map<String, dynamic>> request,
+) async {
+  try {
+    return await request;
+  } on GraphqlError catch (err) {
+    final rest = err.data;
+    if (!err.notFound || rest == null) rethrow;
+    return rest;
+  }
 }
 
 /// Requests minimal fields to avoid oversized responses on substring matches.
@@ -134,7 +147,9 @@ Future<List<ApiEntry>> fetchIndexPage(int page, {CancelToken? cancel}) async {
 /// Letter search misses ~600 entries upstream.
 Stream<List<ApiEntry>> iterateIndex({CancelToken? cancel}) async* {
   for (var page = 1; ; page++) {
-    final batch = await fetchIndexPage(page, cancel: cancel);
+    var batch = await fetchIndexPage(page, cancel: cancel);
+    // SignDict sometimes answers with nothing, so an empty page is asked twice.
+    if (batch.isEmpty) batch = await fetchIndexPage(page, cancel: cancel);
     if (batch.isEmpty) return;
     yield batch;
   }

@@ -1,6 +1,6 @@
 // Avoid name collision with Flutter widgets.
 import 'package:drift/drift.dart' hide Column, Table;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/queries.dart';
 import '../db/database.dart';
@@ -18,7 +18,8 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+  final text = value.toStringAsFixed(value < 10 ? 1 : 0);
+  return '${text.replaceAll('.', ',')} ${units[unit]}';
 }
 
 class OfflineScreen extends StatefulWidget {
@@ -42,31 +43,27 @@ class _OfflineScreenState extends State<OfflineScreen> {
   }
 
   Future<void> _clear() async {
+    final ok = await confirmDelete(
+      context,
+      'Downloads löschen?',
+      'Alle heruntergeladenen Videos werden gelöscht und laufende Downloads '
+          'abgebrochen. Deine Listen und dein Lernstand bleiben erhalten.',
+    );
+    if (ok != true) return;
+    // Running packages would put their files right back.
+    for (final job in await widget.db.select(widget.db.packages).get()) {
+      await downloads.cancelPackage(job.id);
+    }
     final entryIds = (await widget.db.select(widget.db.assets).get())
         .map((a) => a.entryId)
         .toSet()
         .toList();
     await downloads.removeDownloads(entryIds);
-    await widget.db.delete(widget.db.packages).go();
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text('Offline', style: Theme.of(context).textTheme.titleMedium),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(_body(context)),
-    );
+    return DetailScaffold(title: 'Offline', body: _body(context));
   }
 
   Widget _body(BuildContext context) {
@@ -120,7 +117,8 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   const SectionLabel('Pakete'),
                   const SizedBox(height: 6),
                   Text(
-                    'Der Download läuft weiter, auch wenn du die App schließt.',
+                    'Der Download läuft im Hintergrund weiter. Wird er '
+                    'unterbrochen, geht es beim nächsten Öffnen der App weiter.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -132,7 +130,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
             ),
             _Package(
               label: 'Alle Gebärden',
-              hint: 'Circa 4.000 Stück, etwa 450 MB.',
+              hint: 'Etwa 4.500 Gebärden, rund 900 MB.',
               onTap: () => downloads.startPackage(const AllPackage()),
             ),
             for (final list in _lists)

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/ui/widgets/pieces.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget _sample(Brightness brightness, [int accent = defaultAccent]) {
   return MaterialApp(

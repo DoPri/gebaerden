@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'channels.dart';
@@ -72,12 +75,86 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
   });
 
+  testWidgets('a clip leaves sound to others', (tester) async {
+    // Android pauses every other player for one that asks for sound.
+    await open(tester);
+    expect(player.calls.first, 'setMixWithOthers:true');
+  });
+
+  testWidgets('a clip keeps its shape where it has to be small', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(640, 360)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    player.size = const Size(640, 480);
+    await open(tester, compact: true, controls: false);
+
+    final shown = tester.getSize(find.byType(VideoPlayer));
+    expect(shown.width / shown.height, moreOrLessEquals(4 / 3, epsilon: 0.01));
+    expect(shown.height, lessThan(360 * 0.4));
+  });
+
+  testWidgets('leaving while a clip starts frees its player', (tester) async {
+    player.starting = Completer<void>();
+    await open(tester);
+    expect(player.calls, contains('play'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    player.starting!.complete();
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+
+    expect(tester.takeException(), isNull);
+    expect(player.calls.last, 'dispose');
+  });
+
+  testWidgets('a clip that cannot be played says so', (tester) async {
+    player.broken = true;
+    await open(tester);
+    await settle(tester);
+
+    expect(
+      find.textContaining('Das Video lässt sich gerade nicht abspielen.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('controls share one line in a browser', (tester) async {
+    // Desktop browsers draw icon buttons smaller than a speed button.
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await open(tester);
+    debugDefaultTargetPlatformOverride = null;
+
+    expect(
+      tester.getCenter(find.byTooltip('Vollbild')).dy,
+      tester.getCenter(find.byTooltip('Spiegeln')).dy,
+    );
+  });
+
+  testWidgets('full screen keeps system icons light', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Vollbild'));
+    await tester.pumpAndSettle();
+
+    final style = tester
+        .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        )
+        .last
+        .value;
+    expect(style.statusBarIconBrightness, Brightness.light);
+  });
+
   testWidgets('a clip that arrives after the word changed is dropped', (
     tester,
   ) async {
     const next = ApiVideo(
       id: 952,
-      videoUrl: 'https://assets.wishlephant.com/signdict/videos/y.mp4',
+      videoUrl: 'https://cdn.wishlephant.com/signdict/videos/y.mp4',
     );
     player.hold = true;
     await open(tester);
@@ -323,5 +400,84 @@ void main() {
           .first,
     );
     expect(box.constraints.maxHeight, lessThan(double.infinity));
+  });
+
+  group('a section', () {
+    RangeSlider slider(WidgetTester tester) =>
+        tester.widget(find.byType(RangeSlider));
+
+    Future<void> cut(WidgetTester tester, double start, double end) async {
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      slider(tester).onChanged!(RangeValues(start, 2000));
+      await tester.pumpAndSettle();
+      slider(tester).onChanged!(RangeValues(start, end));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('dragging a handle shows its frame', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+
+      expect(player.calls, containsAllInOrder(['seekTo:400', 'seekTo:1200']));
+      expect(player.calls.last, 'seekTo:1200');
+      expect(find.text('Abschnitt von 0,4 bis 1,2 Sekunden'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('a clip jumps back when its section ends', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+      slider(tester).onChangeEnd!(slider(tester).values);
+      await tester.pump();
+      player.calls.clear();
+
+      player.moveTo(0, const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(player.calls, isEmpty);
+
+      // 50 ms are left, which is less than until another report.
+      player.moveTo(0, const Duration(milliseconds: 1150));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(player.calls, isEmpty);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(player.calls, ['seekTo:400']);
+      await drain(tester);
+    });
+
+    testWidgets('a paused clip stays where it is', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 1200);
+      player.calls.clear();
+      player.moveTo(0, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(player.calls, isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('it repeats without endless looping and gives that back', (
+      tester,
+    ) async {
+      await db
+          .into(db.settings)
+          .insert(const StoredSetting(key: 'loop', value: false));
+      await open(tester);
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'setLooping:true');
+
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'setLooping:false');
+      expect(find.byType(RangeSlider), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('it cannot shrink to nothing', (tester) async {
+      await open(tester);
+      await cut(tester, 400, 500);
+      expect(slider(tester).values, const RangeValues(400, 2000));
+      await drain(tester);
+    });
   });
 }

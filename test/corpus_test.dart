@@ -51,7 +51,8 @@ void main() {
 
     expect(await syncDictionary(db), 6);
     expect(await db.select(db.entries).get(), hasLength(6));
-    expect(_stubbed, 4);
+    // Three pages with words, and an empty one is asked twice.
+    expect(_stubbed, 5);
   });
 
   test('the trainer counts the corpus once it is there', () async {
@@ -93,5 +94,29 @@ void main() {
     expect(await syncDictionaryOnce(db), isTrue);
 
     expect(await db.select(db.entries).get(), hasLength(5));
+  });
+
+  test('one empty answer midway does not end a walk', () async {
+    var second = 0;
+    stubPer((body) {
+      final page = int.parse(
+        RegExp(r'"page":(\d+)').firstMatch(body)!.group(1)!,
+      );
+      if (page > 2 || (page == 2 && second++ == 0)) {
+        return {'index': <Object>[]};
+      }
+      return {
+        'index': [_entry(page, 'Wort $page')],
+      };
+    });
+
+    expect(await syncDictionary(db), 2);
+    expect(await dictionarySynced(db), isTrue);
+  });
+
+  test('an index that answers with nothing is not complete', () async {
+    stubApi({'index': <Object>[]});
+    await syncDictionaryOnce(db);
+    expect(await dictionarySynced(db), isFalse);
   });
 }

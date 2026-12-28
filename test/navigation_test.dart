@@ -1,15 +1,18 @@
-import 'package:background_downloader/background_downloader.dart';
-import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
 import 'package:gebaerden/db/recent.dart';
+import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/main.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/network.dart';
+import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/settings.dart';
+import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/ui/dictionary_screen.dart';
 import 'package:gebaerden/ui/offline_screen.dart';
@@ -17,6 +20,7 @@ import 'package:gebaerden/ui/router.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_storage.dart';
@@ -31,10 +35,7 @@ void main() {
   late FakeChannels channels;
   late GoRouter router;
 
-  setUpAll(() {
-    // Required before accessing FileDownloader singleton.
-    FileDownloader(persistentStorage: MemoryStorage());
-  });
+  setUpAll(fakeDownloader);
 
   setUp(() {
     db = testDb();
@@ -62,7 +63,7 @@ void main() {
           theme: appTheme(Brightness.light),
           locale: appLocale,
           supportedLocales: appLocales,
-          localizationsDelegates: appDelegates,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           routerConfig: router,
         ),
       ),
@@ -218,6 +219,32 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Loslegen'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('deleting takes its alarm down', (tester) async {
+      final list = await createList(db, 'Küche');
+      await addReminder(
+        db,
+        list.id,
+        const Reminder(days: {1}, hour: 8, minute: 0),
+      );
+      await boot(tester);
+      channels.pending = [
+        {'id': 1, 'title': 'Gebärden üben', 'body': 'egal'},
+      ];
+      router.go('/listen');
+      await settle(tester);
+      await tester.tap(find.text('Küche'));
+      await settle(tester);
+      channels.cancelled.clear();
+
+      await tester.tap(find.byTooltip('Liste löschen'));
+      await settle(tester);
+      await tester.tap(find.text('Löschen'));
+      await settle(tester);
+
+      expect(channels.cancelled, [1]);
       await drain(tester);
     });
 
@@ -389,6 +416,91 @@ void main() {
       await settle(tester);
 
       expect(find.text('Fingeralphabet'), findsWidgets);
+      await drain(tester);
+    });
+  });
+
+  group('a tab that was opened before', () {
+    /// A card that has been learned and is due at [due].
+    Future<void> learned(int entryId, DateTime due) async {
+      final card = await getOrCreateCard(db, entryId, Direction.recognition);
+      await db
+          .into(db.cards)
+          .insertOnConflictUpdate(
+            card.copyWith(
+              state: 2,
+              stability: const Value(4),
+              difficulty: const Value(5),
+              due: due,
+              lastReview: Value(due.subtract(const Duration(days: 3))),
+              reps: 1,
+            ),
+          );
+    }
+
+    testWidgets('Lernen knows a list made since', (tester) async {
+      await boot(tester);
+      router.go('/lernen');
+      await settle(tester);
+      final list = await seededList();
+
+      router.go('/lernen?liste=${list.id}');
+      await settle(tester);
+
+      expect(find.text('Küche'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('TAGESLIMITS DIESER LISTE'),
+        200,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await drain(tester);
+    });
+
+    testWidgets('Lernen counts again on return', (tester) async {
+      await seededList();
+      await learned(1, DateTime.now().add(const Duration(days: 1)));
+      await boot(tester);
+      router.go('/lernen');
+      await settle(tester);
+      expect(find.text('0'), findsOneWidget);
+
+      // A plain statement tells no listener, just like a night that passes.
+      final past = DateTime.now().subtract(const Duration(days: 1));
+      await db.customStatement(
+        "UPDATE cards SET due = '${past.toIso8601String()}'",
+      );
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+
+      expect(find.text('0'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('Mehr counts what was answered since', (tester) async {
+      await seededList();
+      await boot(tester);
+      router.go('/mehr');
+      await settle(tester);
+      expect(find.textContaining('0 Karten beantwortet'), findsOneWidget);
+
+      await gradeCard(
+        db,
+        await getOrCreateCard(db, 1, Direction.recognition),
+        f.Rating.good,
+      );
+      await settle(tester);
+
+      expect(find.textContaining('1 Karte beantwortet'), findsOneWidget);
+      expect(find.text('AKTUELLER STREAK'), findsOneWidget);
       await drain(tester);
     });
   });

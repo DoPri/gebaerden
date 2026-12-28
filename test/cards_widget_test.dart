@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/db/database.dart';
@@ -6,6 +5,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/ui/cards.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'support.dart';
@@ -143,6 +143,35 @@ void main() {
       expect(find.text('Haus'), findsOneWidget);
       final shown = pool.where((e) => find.text(e.word).evaluate().isNotEmpty);
       expect(shown, hasLength(4));
+    });
+
+    testWidgets('a second word with equal spelling is not offered', (
+      tester,
+    ) async {
+      final twins = [
+        for (var id = 50; id < 54; id++)
+          sampleEntry(id: id, text: 'Haus', currentVideo: sampleVideo),
+      ];
+      final p = props();
+      final rows = await cacheEntries(db, twins);
+      await tester.pumpWidget(
+        await harness(
+          db,
+          ChoiceCard(
+            CardProps(
+              db: p.db,
+              entry: p.entry,
+              card: p.card,
+              video: p.video,
+              pool: [...rows, ...p.pool],
+              onAnswer: p.onAnswer,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Haus'), findsOneWidget);
     });
 
     testWidgets('a right answer counts as good', (tester) async {

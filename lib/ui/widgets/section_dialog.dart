@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme.dart';
 import '../../transfer/backup.dart';
@@ -7,6 +7,7 @@ import 'pieces.dart';
 const sectionNames = {
   BackupSection.lists: 'Listen und Wörter',
   BackupSection.progress: 'Lernstand und Verlauf',
+  BackupSection.notes: 'Notizen',
   BackupSection.settings: 'Einstellungen',
   BackupSection.reminders: 'Erinnerungen',
 };
@@ -65,6 +66,7 @@ class _SectionDialogState extends State<_SectionDialog> {
     final c = context.colors;
 
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,

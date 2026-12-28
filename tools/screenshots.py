@@ -68,7 +68,7 @@ CAPTIONS = {
     "video": {
         "de-DE": (
             "Zeitlupe bis 0,25x",
-            "Mit Endlosschleife, Spiegeln für Linkshänder und Bild für Bild-Steuerung",
+            "Mit Endlosschleife, Spiegeln für Linkshänder und Bild-für-Bild-Steuerung",
         ),
         "en-US": (
             "Slow motion down to 0.25x",

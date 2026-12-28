@@ -35,10 +35,9 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-    # The videos and the stills come straight from the SignDict CDN, the API
-    # answers on this origin. wasm-unsafe-eval is what CanvasKit and sqlite3
-    # need, blob: is where the drift worker and the decoded clips live.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://assets.wishlephant.com; media-src 'self' blob: https://assets.wishlephant.com; connect-src 'self'; font-src 'self' data:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'" always;
+    # Entries cached earlier still name assets.wishlephant.com. CanvasKit and
+    # sqlite3 need wasm-unsafe-eval, drift's worker and decoded clips blob:.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.wishlephant.com https://assets.wishlephant.com; media-src 'self' blob: https://cdn.wishlephant.com https://assets.wishlephant.com; connect-src 'self'; font-src 'self' data:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'" always;
 
     location = /healthz {
         access_log off;
@@ -50,6 +49,16 @@ server {
     # a browser asks for none when the address is its own.
     location = /api {
         limit_req zone=dgsapi burst=20 nodelay;
+        limit_except POST {
+            deny all;
+        }
+
+        # Only queries go upstream. A visitor's address, cookies and credentials
+        # stay here, and no foreign cookie lands on this origin.
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Type application/json;
+        proxy_set_header Accept application/json;
+        proxy_hide_header Set-Cookie;
 
         # Resolved per request rather than once at start. A changed address
         # needs no restart, and a DNS that is not up yet does not keep nginx

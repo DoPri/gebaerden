@@ -59,12 +59,14 @@ flutter build apk --release --split-per-abi
 flutter build ipa
 ```
 
-Android requires SDK 37 and JDK 17+.
+Android requires SDK 37 and JDK 17+. Install [Android CLI](https://developer.android.com/tools/agents/android-cli) and use [`android sdk install`](https://developer.android.com/tools/agents/android-cli/commands/sdk_install) to get these packages:
 
 ```bash
 export ANDROID_HOME="$HOME/Android/Sdk"
-sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+android --sdk="$ANDROID_HOME" sdk install platform-tools platforms/android-37.0 build-tools/36.0.0
 ```
+
+On a first build Gradle adds NDK, CMake and any platform a plugin compiles against.
 
 The release APK remains unsigned without `ANDROID_KEYSTORE` in the environment, supporting F-Droid distribution. See `RELEASING.md`.
 

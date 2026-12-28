@@ -79,7 +79,7 @@ void main() {
     );
   });
 
-  test('the concurrency cap survives a caller barging into a handover', () async {
+  test('a concurrency cap survives a caller barging into a handover', () async {
     var active = 0;
     var peak = 0;
     final gates = <Completer<void>>[];
@@ -99,14 +99,14 @@ void main() {
 
     final calls = [for (var i = 0; i < 8; i++) gql('query {}')];
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect(peak, 4, reason: 'four at a time is the cap');
+    expect(peak, 4, reason: 'only four at a time');
 
     // Test race condition where immediate follow-up might exceed concurrency cap.
     final barge = calls.first.then((_) => gql('query {}'));
     gates.first.complete();
     await Future<void>.delayed(const Duration(milliseconds: 600));
 
-    expect(peak, 4, reason: 'the freed slot went to the queue, not to both');
+    expect(peak, 4, reason: 'a freed slot went to its queue, not to both');
 
     // Unblock pending gates to allow clean shutdown.
     final pump = Timer.periodic(const Duration(milliseconds: 20), (_) {
@@ -116,5 +116,19 @@ void main() {
     });
     await Future.wait([...calls, barge]);
     pump.cancel();
+  });
+
+  testWidgets('a server that never answers is given up on', (tester) async {
+    useClient(MockClient((_) => Completer<http.Response>().future));
+    Object? failure;
+    unawaited(
+      gql('query {}').then<void>((_) {}, onError: (Object e) => failure = e),
+    );
+
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(seconds: 10));
+    }
+
+    expect(failure, isA<TimeoutException>());
   });
 }

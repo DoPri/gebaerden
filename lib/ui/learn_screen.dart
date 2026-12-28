@@ -1,18 +1,22 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/services.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../db/lists.dart';
+import '../db/notes.dart';
 import '../db/repo.dart';
 import '../media/variants.dart';
 import '../settings.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'cards.dart';
+import 'live.dart';
+import 'practice_screen.dart';
 import 'tour.dart';
 import 'widgets/pieces.dart';
 
@@ -30,16 +34,13 @@ const _directions = [
 
 const _directionHints = {
   DirectionMode.recognition: 'Du siehst die Gebärde und nennst das Wort.',
-  DirectionMode.production:
-      'Du liest das Wort und gebärdest es. Hier schätzt du dich immer selbst ein.',
+  DirectionMode.production: 'Du liest das Wort und gebärdest es. Hier schätzt du dich immer selbst ein.',
   DirectionMode.both: 'Jedes Wort wird in beide Richtungen abgefragt.',
 };
 
 const _modeHints = {
-  ReviewMode.self:
-      'Du siehst die Auflösung und schätzt selbst ein, wie gut du sie wusstest.',
-  ReviewMode.choice:
-      'Multiple Choice mit vier Antworten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
+  ReviewMode.self: 'Du siehst die Auflösung und schätzt selbst ein, wie gut du sie wusstest.',
+  ReviewMode.choice: 'Multiple Choice mit vier Antworten. Bei Wort → Gebärde nutzt du weiter Selbsteinschätzung.',
   ReviewMode.typing: 'Tippe das Wort frei ein.',
 };
 
@@ -53,16 +54,19 @@ class LearnScreen extends StatefulWidget {
   State<LearnScreen> createState() => _LearnScreenState();
 }
 
-class _LearnScreenState extends State<LearnScreen> {
+class _LearnScreenState extends State<LearnScreen>
+    with LiveReload<LearnScreen> {
   List<StoredCard> _queue = [];
   Map<int, CachedEntry> _entries = {};
   Map<int, ApiVideo> _videos = {};
+  Map<int, String> _notes = {};
   List<CachedEntry> _pool = [];
   List<StoredList> _lists = [];
   var _seen = 0;
   var _running = false;
   var _due = 0;
   var _fresh = 0;
+  var _playable = 0;
 
   var _writing = false;
 
@@ -70,31 +74,26 @@ class _LearnScreenState extends State<LearnScreen> {
 
   var _loaded = false;
 
-  StreamSubscription<int>? _writes;
-  Timer? _settle;
+  @override
+  AppDatabase get db => widget.db;
 
   @override
-  void initState() {
-    super.initState();
-    allLists(widget.db).then((lists) {
-      if (mounted) setState(() => _lists = lists);
-    });
+  TableUpdateQuery get watched => TableUpdateQuery.onAllTables([
+    db.entries,
+    db.cards,
+    db.lists,
+    db.listItems,
+  ]);
 
-    // Update deck preview when initial dictionary finishes importing in background.
-    _writes = entryWrites.listen((_) {
-      // Debounce deck rebuilds across dictionary import batches.
-      _settle?.cancel();
-      _settle = Timer(const Duration(milliseconds: 400), () {
-        if (mounted && !_running) _preview();
-      });
-    });
+  @override
+  void reload() {
+    unawaited(_loadLists());
+    if (!_running) unawaited(_preview());
   }
 
-  @override
-  void dispose() {
-    _settle?.cancel();
-    unawaited(_writes?.cancel());
-    super.dispose();
+  Future<void> _loadLists() async {
+    final lists = await allLists(widget.db);
+    if (mounted) setState(() => _lists = lists);
   }
 
   @override
@@ -110,7 +109,7 @@ class _LearnScreenState extends State<LearnScreen> {
     // Initial preview requires SettingsScope from context.
     if (_loaded) return;
     _loaded = true;
-    _preview();
+    reload();
   }
 
   Future<List<int>?> _scope() async =>
@@ -134,33 +133,34 @@ class _LearnScreenState extends State<LearnScreen> {
       newPerDay: newPerDay,
       reviewPerDay: reviewPerDay,
     );
-    final lists = await allLists(widget.db);
-    if (mounted) setState(() => _lists = lists);
+    await _loadLists();
   }
 
   Future<void> _clearLimits() async {
     final id = widget.listId;
     if (id == null) return;
     await clearListLimits(widget.db, id);
-    final lists = await allLists(widget.db);
-    if (mounted) setState(() => _lists = lists);
+    await _loadLists();
   }
 
   Future<void> _preview() async {
     final settings = SettingsScope.of(context);
+    final scope = await _scope();
     final deck = await buildDeck(
       widget.db,
       DeckOptions(
-        entryIds: await _scope(),
+        entryIds: scope,
         directions: settings.directions,
         newLimit: 0,
         reviewLimit: 0,
       ),
     );
+    final words = await getEntries(widget.db, scope ?? const []);
     if (mounted) {
       setState(() {
         _due = deck.dueCount;
         _fresh = deck.newCount;
+        _playable = words.where((e) => e.hasVideo).length;
       });
     }
   }
@@ -187,18 +187,14 @@ class _LearnScreenState extends State<LearnScreen> {
     );
     final videos = await preferredVideos(widget.db, rows);
 
-    // Fallback pool when deck has too few entries for distractors.
-    final pool = rows.length >= 12
-        ? rows
-        : await (widget.db.select(widget.db.entries)
-                ..where((t) => t.hasVideo.equals(true))
-                ..limit(60))
-              .get();
+    final notes = await getNotes(widget.db, [for (final row in rows) row.id]);
+    final pool = await answerPool(widget.db, rows);
 
     if (!mounted) return;
     setState(() {
       _entries = {for (final row in rows) row.id: row};
       _videos = videos;
+      _notes = notes;
       _pool = pool;
       _queue = deck.cards;
       _seen = 0;
@@ -379,6 +375,15 @@ class _LearnScreenState extends State<LearnScreen> {
             'Hier ist gerade nichts fällig. Hinweis: Der Trainer nimmt nur Wörter, zu denen es auch ein Video gibt.',
             style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
           ),
+        if (_playable > 0) ...[
+          const SizedBox(height: 14),
+          PracticeButton(to: '/listen/${widget.listId}/ueben'),
+          const SizedBox(height: 6),
+          Text(
+            'Zum Üben zwischendurch. Dein Lernplan ändert sich dadurch nicht.',
+            style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
+          ),
+        ],
         if (_list != null) ...[
           const SizedBox(height: 28),
           const SectionLabel('Tageslimits dieser Liste'),
@@ -387,7 +392,7 @@ class _LearnScreenState extends State<LearnScreen> {
             children: [
               Expanded(
                 child: NumberField(
-                  key: ValueKey('neu-${_list!.id}-${_list!.newPerDay}'),
+                  key: ValueKey('neu-${_list!.id}'),
                   label: 'Neue Karten',
                   value: _newPerDay(settings),
                   onChanged: (v) => _setLimits(newPerDay: v),
@@ -396,7 +401,7 @@ class _LearnScreenState extends State<LearnScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: NumberField(
-                  key: ValueKey('wdh-${_list!.id}-${_list!.reviewPerDay}'),
+                  key: ValueKey('wdh-${_list!.id}'),
                   label: 'Wiederholungen',
                   value: _reviewPerDay(settings),
                   onChanged: (v) => _setLimits(reviewPerDay: v),
@@ -435,6 +440,8 @@ class _LearnScreenState extends State<LearnScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        const _Link(label: 'Schwierige Gebärden', to: '/schwierig'),
       ],
     );
   }
@@ -451,18 +458,10 @@ class _LearnScreenState extends State<LearnScreen> {
       entry: entry,
       card: card,
       video: _videos[entry.id],
+      note: _notes[entry.id],
       pool: _pool,
       onAnswer: _answer,
     );
-
-    // Production direction lacks written options; _seen in key resets widget state on repeat.
-    final body =
-        card.direction == Direction.production ||
-            settings.mode == ReviewMode.self
-        ? SelfRatedCard(props, key: ValueKey('${card.id}:$_seen'))
-        : settings.mode == ReviewMode.choice
-        ? ChoiceCard(props, key: ValueKey('${card.id}:$_seen'))
-        : TypingCard(props, key: ValueKey('${card.id}:$_seen'));
 
     return Column(
       children: [
@@ -499,7 +498,14 @@ class _LearnScreenState extends State<LearnScreen> {
           ),
         ),
         const HairLine(),
-        Expanded(child: body),
+        Expanded(
+          child: questionCard(
+            props,
+            settings.mode,
+            // _seen resets a card when it comes up again.
+            key: ValueKey('${card.id}:$_seen'),
+          ),
+        ),
       ],
     );
   }
@@ -545,21 +551,23 @@ class _Link extends StatelessWidget {
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(small ? 999 : 4),
       child: Tappable(
+        selected: replace ? selected : null,
         onTap: () => replace ? context.go(to) : context.push(to),
         child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: small ? 12 : 16,
-            vertical: small ? 7 : 13,
-          ),
-          // Non-null alignment forces Container to expand full width.
-          alignment: small ? null : Alignment.center,
+          constraints: const BoxConstraints(minHeight: minTap),
+          padding: EdgeInsets.symmetric(horizontal: small ? 12 : 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(small ? 999 : 4),
             border: Border.all(color: selected ? c.accent : c.border),
           ),
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 14, color: selected ? c.accent : null),
+          child: Center(
+            // Without a factor a chip would fill its row.
+            widthFactor: small ? 1 : null,
+            heightFactor: 1,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 14, color: selected ? c.accent : null),
+            ),
           ),
         ),
       ),

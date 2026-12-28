@@ -147,6 +147,17 @@ class Recents extends Table {
   DateTimeColumn get at => dateTime()();
 }
 
+/// A personal note about a sign.
+@DataClassName('StoredNote')
+class Notes extends Table {
+  IntColumn get entryId => integer()();
+  TextColumn get body => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {entryId};
+}
+
 /// Caches video metadata for immediate display before detail request completes.
 @DataClassName('StoredVariant')
 class Variants extends Table {

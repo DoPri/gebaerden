@@ -23,6 +23,8 @@ Future<List<_Indexed>> _ensureIndex(AppDatabase db) async {
     return current;
   }
 
+  // Taken before reading, so a write meanwhile still counts as news.
+  final stamp = entriesRevision;
   final rows = await (db.selectOnly(
     db.entries,
   )..addColumns([db.entries.id, db.entries.word])).get();
@@ -38,7 +40,7 @@ Future<List<_Indexed>> _ensureIndex(AppDatabase db) async {
 
   _index = next;
   _indexed = db;
-  _stamp = entriesRevision;
+  _stamp = stamp;
   return next;
 }
 

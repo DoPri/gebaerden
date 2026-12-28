@@ -1,15 +1,19 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 /// Test double for [VideoPlayerPlatform].
 class FakeVideoPlayer extends VideoPlayerPlatform {
   final opened = <DataSource>[];
   final calls = <String>[];
+  final perPlayer = <int, List<String>>{};
 
   var broken = false;
+
+  /// Keeps every start waiting until it completes.
+  Completer<void>? starting;
 
   /// Prevents players from emitting initialized events until [release].
   var hold = false;
@@ -24,6 +28,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   }
 
   var duration = const Duration(seconds: 2);
+
+  /// Chosen to fit a test viewport.
+  var size = const Size(640, 240);
   var _next = 0;
   final _events = <int, StreamController<VideoEvent>>{};
   final _positions = <int, Duration>{};
@@ -31,6 +38,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   void install() {
     VideoPlayerPlatform.instance = this;
   }
+
+  void moveTo(int playerId, Duration position) =>
+      _positions[playerId] = position;
 
   void finish(int playerId) {
     _positions[playerId] = duration;
@@ -53,8 +63,7 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
         VideoEvent(
           eventType: VideoEventType.initialized,
           duration: duration,
-          // Dimensions chosen to fit test viewport.
-          size: const Size(640, 240),
+          size: size,
         ),
       );
     }
@@ -93,10 +102,17 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   }
 
   @override
-  Future<void> play(int playerId) async => calls.add('play');
+  Future<void> play(int playerId) async {
+    calls.add('play');
+    perPlayer.putIfAbsent(playerId, () => []).add('play');
+    await starting?.future;
+  }
 
   @override
-  Future<void> pause(int playerId) async => calls.add('pause');
+  Future<void> pause(int playerId) async {
+    calls.add('pause');
+    perPlayer.putIfAbsent(playerId, () => []).add('pause');
+  }
 
   @override
   Future<void> setLooping(int playerId, bool looping) async =>
@@ -113,6 +129,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   @override
   Future<void> seekTo(int playerId, Duration position) async {
     calls.add('seekTo:${position.inMilliseconds}');
+    perPlayer
+        .putIfAbsent(playerId, () => [])
+        .add('seekTo:${position.inMilliseconds}');
     _positions[playerId] = position;
   }
 
@@ -128,7 +147,8 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
       buildView(options.playerId);
 
   @override
-  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+  Future<void> setMixWithOthers(bool mixWithOthers) async =>
+      calls.add('setMixWithOthers:$mixWithOthers');
 
   @override
   Future<void> setWebOptions(

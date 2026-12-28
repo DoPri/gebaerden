@@ -4,11 +4,11 @@ Status: accepted
 
 ## Context
 
-The offline feature relies on `background_downloader`, which lacks web support and imports `dart:io`. A web implementation would require Chromium-only Background Fetch APIs and route gigabytes of video through the proxy, contradicting cross-platform rules and burdening the proxy host.
+Offline downloads need `dart:io` and native background transfers, which browsers lack. A web implementation would require Chromium-only Background Fetch APIs and route gigabytes of video through the proxy, contradicting cross-platform rules and burdening the proxy host.
 
 ## Decision
 
-`lib/packages/manager.dart` uses conditional exports. `manager_io.dart` handles the native queue; `manager_web.dart` provides no-op stubs.
+`lib/packages/manager.dart` uses conditional exports. `manager_io.dart` handles the native queue (see [0017](0017-one-job-per-package.md)); `manager_web.dart` provides no-op stubs.
 
 The `downloadsAvailable` flag gates offline UI sections so the browser offers only what it supports. `lib/platform/local.dart` uses the same pattern for file operations.
 

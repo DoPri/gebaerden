@@ -13,6 +13,9 @@ class FakeChannels {
   final scheduled = <Map<Object?, Object?>>[];
   final enqueued = <String>[];
   final queue = <String, String>{};
+  final jobs = <Map<Object?, Object?>>[];
+  final stopped = <String>[];
+  bool jobsAllowed = true;
 
   void _queue(Map<Object?, Object?> task) {
     final id = '${task['taskId']}';
@@ -20,6 +23,7 @@ class FakeChannels {
     queue[id] = jsonEncode(task);
   }
 
+  String zone = 'Europe/Berlin';
   String? pick;
   bool notificationsAllowed = true;
   bool shareFails = false;
@@ -31,24 +35,28 @@ class FakeChannels {
   List<Map<String, Object?>> active = [];
   late final Directory tempDir;
 
-  MockStreamHandlerEventSink? _connectivity;
-
-  void reportConnectivity(List<String> kinds) => _connectivity?.success(kinds);
+  // background_downloader shares this stream and may subscribe before a mock
+  // exists, so events go to its channel instead of a captured sink.
+  void reportConnectivity(List<String> kinds) =>
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            'dev.fluttercommunity.plus/connectivity_status',
+            const StandardMethodCodec().encodeSuccessEnvelope(kinds),
+            (_) {},
+          );
 
   void install() {
     // Explicitly binds Android plugin implementation in test environment.
     FlutterLocalNotificationsPlatform.instance =
         AndroidFlutterLocalNotificationsPlugin();
 
-    _handle('flutter_timezone', (call) => 'Europe/Berlin');
+    _handle('flutter_timezone', (call) => zone);
 
     _handle('dev.fluttercommunity.plus/connectivity', (call) => ['wifi']);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(
           const EventChannel('dev.fluttercommunity.plus/connectivity_status'),
-          MockStreamHandler.inline(
-            onListen: (arguments, sink) => _connectivity = sink,
-          ),
+          MockStreamHandler.inline(onListen: (arguments, sink) {}),
         );
 
     _handle('dexterous.com/flutter/local_notifications', (call) {
@@ -96,7 +104,7 @@ class FakeChannels {
     ]) {
       _handle(name, (call) {
         final args = call.arguments;
-        if (call.method == 'enqueue') {
+        if (call.method == 'enqueue' || call.method == 'resume') {
           _queue(jsonDecode((args as List<Object?>).first! as String) as Map);
           return true;
         }
@@ -129,6 +137,16 @@ class FakeChannels {
         };
       });
     }
+
+    _handle('gg.prinz.gebaerden/downloads', (call) {
+      final args = call.arguments as Map<Object?, Object?>;
+      if (call.method == 'stop') {
+        stopped.add('${args['id']}');
+        return null;
+      }
+      if (jobsAllowed) jobs.add(args);
+      return jobsAllowed;
+    });
 
     _handle(
       'receive_sharing_intent/messages',

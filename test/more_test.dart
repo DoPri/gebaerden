@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -12,6 +11,7 @@ import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/more_screen.dart';
 import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';
@@ -102,7 +102,7 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('a damaged section is named after the picker', (tester) async {
+    testWidgets('a damaged file changes nothing and says so', (tester) async {
       // Section parse errors surface after picker dialog dismissal.
       final file = File('${tmp.path}/kaputt.json')
         ..writeAsStringSync(
@@ -127,7 +127,10 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(find.text('Der Abschnitt cards ist beschädigt.'), findsOneWidget);
+      expect(
+        find.text('Die Sicherung ist beschädigt. Es wurde nichts importiert.'),
+        findsOneWidget,
+      );
       expect(await db.select(db.cards).get(), isEmpty);
       await drain(tester);
     });
@@ -195,7 +198,7 @@ void main() {
 
       await open(tester, find.text('Gebärden herunterladen'));
 
-      expect(find.text('1 Gebärde, 2.0 MB'), findsOneWidget);
+      expect(find.text('1 Gebärde, 2,0 MB'), findsOneWidget);
       await drain(tester);
     });
   });
@@ -214,6 +217,43 @@ void main() {
       await settle(tester);
 
       expect(find.widgetWithText(EntryRow, 'Baum'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('is sorted in German order', (tester) async {
+      stubApi({
+        'search': [
+          for (final (id, word) in [(1, 'Bus'), (2, 'Bär'), (3, 'Baum')])
+            {'id': id, 'text': word, 'currentVideo': sampleVideo.toJson()},
+        ],
+      });
+
+      await tester.pumpWidget(
+        await harness(db, LetterScreen(db: db, letter: 'B')),
+      );
+      await settle(tester);
+
+      expect(
+        tester
+            .widgetList<EntryRow>(find.byType(EntryRow))
+            .map((row) => row.entry.word),
+        ['Bär', 'Baum', 'Bus'],
+      );
+      await drain(tester);
+    });
+
+    testWidgets('without a connection it says so', (tester) async {
+      stubApiFailure();
+      await tester.pumpWidget(
+        await harness(db, LetterScreen(db: db, letter: 'B')),
+      );
+      await settle(tester);
+
+      expect(find.text('Nichts gefunden.'), findsNothing);
+      expect(
+        find.textContaining('Bitte überprüfe deine Verbindung.'),
+        findsOneWidget,
+      );
       await drain(tester);
     });
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +10,15 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/media/variants.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/notify.dart';
+import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/charset.dart';
+import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/topics.dart';
+import 'package:gebaerden/ui/compare_screen.dart';
+import 'package:gebaerden/ui/widgets/sign_video.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 /// Runs on a device against the live API:
 ///   flutter test integration_test
@@ -43,7 +50,11 @@ void main() {
 
     expect(entry, isNotNull);
     expect(entry!.videos, isNotNull);
-    expect(entry.currentVideo?.videoUrl, startsWith('http'));
+    // docker/default.conf.template allows this host and no other new one.
+    expect(
+      entry.currentVideo?.videoUrl,
+      startsWith('https://cdn.wishlephant.com/'),
+    );
   });
 
   testWidgets('the picked variant survives a round trip', (_) async {
@@ -60,10 +71,156 @@ void main() {
     expect((await preferredVideo(db, again!))!.id, other.id);
   });
 
-  testWidgets('a topic resolves to real entries', (_) async {
-    final list = await importTopic(db, topics.first);
-    expect(list, isNotNull);
-    expect(await listEntryIds(db, list!.id), isNotEmpty);
+  group('real clips', () {
+    Future<CachedEntry> variants() async {
+      final hits = await searchWord('Haus');
+      final entry = await fetchEntry(
+        hits.firstWhere((e) => e.text.toLowerCase() == 'haus').id,
+      );
+      return (await cacheEntries(db, [entry!])).single;
+    }
+
+    Future<void> show(WidgetTester tester, Widget child) async {
+      final settings = AppSettings(db);
+      await settings.load();
+      await tester.pumpWidget(
+        SettingsScope(
+          notifier: settings,
+          child: MaterialApp(theme: appTheme(Brightness.light), home: child),
+        ),
+      );
+    }
+
+    /// Lets both clips run and notes where each player is every 20 ms.
+    Future<List<List<int>>> positions(
+      WidgetTester tester,
+      List<VideoPlayerController> Function() players,
+      Duration time,
+    ) async {
+      final seen = <List<int>>[];
+      final watch = Stopwatch()..start();
+      while (watch.elapsed < time) {
+        await tester.pump(const Duration(milliseconds: 20));
+        seen.add([
+          for (final player in players())
+            (await player.position)?.inMilliseconds ?? 0,
+        ]);
+      }
+      return seen;
+    }
+
+    Future<void> until(WidgetTester tester, bool Function() ready) async {
+      for (var i = 0; i < 200 && !ready(); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(ready(), isTrue);
+    }
+
+    testWidgets('a section repeats without leaving its ends', (tester) async {
+      final entry = await variants();
+      VideoPlayerController? player;
+      await show(
+        tester,
+        Scaffold(
+          body: ListView(
+            children: [
+              SignVideo(
+                db: db,
+                video: entry.currentVideo!,
+                label: 'Haus',
+                onPlayer: (next) => player = next,
+              ),
+            ],
+          ),
+        ),
+      );
+      await until(tester, () => player != null);
+      await tester.tap(find.byTooltip('Abschnitt wiederholen'));
+      await tester.pump();
+
+      RangeSlider slider() => tester.widget(find.byType(RangeSlider));
+      slider().onChanged!(RangeValues(1000, slider().max));
+      await tester.pump();
+      slider().onChanged!(const RangeValues(1000, 1800));
+      await tester.pump();
+      slider().onChangeEnd!(slider().values);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final seen = [
+        for (final [at] in await positions(
+          tester,
+          () => [player!],
+          const Duration(seconds: 6),
+        ))
+          at,
+      ];
+      final jumps = [
+        for (var i = 1; i < seen.length; i++)
+          if (seen[i] < seen[i - 1] - 300) seen[i],
+      ];
+      debugPrint(
+        'section: ${seen.length} samples, ${seen.reduce(min)} to '
+        '${seen.reduce(max)} ms, jumps to $jumps, '
+        '${seen.where((at) => at < 1040).length} samples below 1040 ms',
+      );
+      // A jump takes an emulator about a second, so only a few fit in.
+      expect(jumps.length, greaterThan(1));
+      expect(seen.reduce(min), greaterThan(940));
+      expect(seen.reduce(max), lessThan(1900));
+    });
+
+    testWidgets('two variants run in step and start over together', (
+      tester,
+    ) async {
+      final entry = await variants();
+      await show(tester, CompareScreen(db: db, id: entry.id));
+      List<VideoPlayerController> players() => [
+        for (final view in tester.widgetList<VideoPlayer>(
+          find.byType(VideoPlayer),
+        ))
+          view.controller,
+      ];
+      await until(
+        tester,
+        () =>
+            players().length == 2 && players().every((p) => p.value.isPlaying),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final seen = await positions(
+        tester,
+        players,
+        const Duration(seconds: 15),
+      );
+      final shorter = players()
+          .map((p) => p.value.duration.inMilliseconds)
+          .reduce(min);
+      final apart = [
+        for (final [a, b] in seen)
+          if (a > 300 && b > 300 && max(a, b) < shorter - 100) (a - b).abs(),
+      ];
+      final restarts = [
+        for (var i = 1; i < seen.length; i++)
+          if (seen[i][0] < seen[i - 1][0] - 1000) seen[i],
+      ];
+      debugPrint(
+        'pair: ${apart.length} samples, at most ${apart.reduce(max)} ms '
+        'apart, restarts at $restarts',
+      );
+      expect(apart.reduce(max), lessThan(200));
+      expect(restarts, isNotEmpty);
+    });
+  });
+
+  testWidgets('every word of every topic has a clip', (_) async {
+    for (final topic in topics) {
+      final list = await importTopic(db, topic);
+      expect(
+        await listEntryIds(db, list!.id),
+        hasLength(topic.words.length),
+        reason: topic.name,
+      );
+    }
   });
 
   testWidgets('the alphabet resolves to handshapes with video', (_) async {
@@ -94,15 +251,6 @@ void main() {
       }
     }
     fail('package $id never settled');
-  }
-
-  /// What the native side made of the tasks, for a failure message worth
-  /// reading.
-  Future<String> outcome(String id) async {
-    final records = await FileDownloader().database.allRecords(group: id);
-    return records
-        .map((r) => '${r.taskId} ${r.status.name} ${r.exception ?? ''}')
-        .join('\n');
   }
 
   group('the downloader', () {
@@ -139,7 +287,7 @@ void main() {
       await manager.startPackage(EntryPackage(entry.id, entry.text));
       final row = await settled('entry:${entry.id}');
 
-      expect(row.status, PackageStatus.done, reason: await outcome(row.id));
+      expect(row.status, PackageStatus.done, reason: row.error);
       // One video and one thumbnail. The denominator is the plan, it used to
       // count the records and climbed while the queue was still filling.
       expect(row.total, 2);
@@ -185,6 +333,27 @@ void main() {
       await manager.removeDownloads([entry.id]);
     });
 
+    testWidgets('a package goes on while nobody is looking', (_) async {
+      await cacheEntries(db, await searchLetter('Q'));
+      await manager.startPackage(const LetterPackage('Q'));
+      await manager.dispose();
+      await Future<void>.delayed(const Duration(seconds: 10));
+      expect(await db.select(db.assets).get(), isEmpty);
+
+      manager = Downloads(db);
+      downloads = manager;
+      await FileDownloader().resetUpdates();
+      await manager.start();
+      final row = await settled('letter:Q');
+      expect(row.status, PackageStatus.done, reason: row.error);
+      expect(row.done, greaterThan(0));
+      final assets = await db.select(db.assets).get();
+      expect(assets, hasLength(row.done));
+      expect(assets.every((a) => File(a.localPath).existsSync()), isTrue);
+
+      await manager.removeDownloads([for (final a in assets) a.entryId]);
+    });
+
     testWidgets('pausing stops the queue and resuming finishes it', (_) async {
       final entries = await searchLetter('Q');
       await cacheEntries(db, entries);
@@ -215,7 +384,7 @@ void main() {
       final videos = (await db.select(db.assets).get()).where(
         (a) => a.kind == AssetKind.video,
       );
-      expect(videos, isNotEmpty, reason: await outcome(id));
+      expect(videos, isNotEmpty, reason: finished.error);
       for (final asset in videos) {
         expect(File(asset.localPath).existsSync(), isTrue);
       }

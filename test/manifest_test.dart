@@ -4,9 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Verifies required Android manifest entries for plugins not validated at build time.
 void main() {
-  final manifest = File(
-    'android/app/src/main/AndroidManifest.xml',
-  ).readAsStringSync();
+  final manifest = File('android/app/src/main/AndroidManifest.xml')
+      .readAsStringSync();
 
   test('the reminder has its receivers', () {
     expect(
@@ -27,21 +26,94 @@ void main() {
     expect(manifest, contains('android.intent.action.VIEW'));
   });
 
+  test('an opened file is not mistaken for a page', () {
+    expect(
+      manifest,
+      matches(RegExp(r'flutter_deeplinking_enabled"\s+android:value="false"')),
+    );
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<false/>')),
+    );
+  });
+
+  test('sharing only gets a private copy under a fixed name', () {
+    final activity = File(
+      'android/app/src/main/kotlin/gg/prinz/gebaerden/MainActivity.kt',
+    ).readAsStringSync();
+
+    expect(activity, contains('intent = ownCopy(intent)'));
+    expect(activity, contains('super.onNewIntent(ownCopy(intent))'));
+    expect(activity, contains('File(cacheDir, "geteilt.dgsliste")'));
+  });
+
+  test('progress is not copied into a cloud', () {
+    expect(manifest, contains('android:allowBackup="false"'));
+  });
+
   test('the downloads may reach the net', () {
     expect(manifest, contains('android.permission.INTERNET'));
   });
 
-  test('the downloader may hold a foreground service', () {
-    // Required on Android API 34+ to run foreground data sync services beyond 9 minutes.
-    expect(manifest, contains('android.permission.FOREGROUND_SERVICE'));
+  test('a package may run as a user-initiated job', () {
+    expect(manifest, contains('android.permission.RUN_USER_INITIATED_JOBS'));
+    // A job that needs a network is refused without it.
+    expect(manifest, contains('android.permission.ACCESS_NETWORK_STATE'));
     expect(
       manifest,
-      contains('android.permission.FOREGROUND_SERVICE_DATA_SYNC'),
+      matches(
+        RegExp(
+          r'android:name="\.PackageJob"[^>]*'
+          r'android:permission="android\.permission\.BIND_JOB_SERVICE"',
+        ),
+      ),
     );
+    expect(manifest, contains('android:name=".PackageAction"'));
+  });
+
+  test('a daily backup has its job', () {
     expect(
       manifest,
-      contains('androidx.work.impl.foreground.SystemForegroundService'),
+      matches(
+        RegExp(
+          r'android:name="\.BackupJob"[^>]*'
+          r'android:permission="android\.permission\.BIND_JOB_SERVICE"',
+        ),
+      ),
     );
-    expect(manifest, contains('android:foregroundServiceType="dataSync"'));
+    // Nothing checks this name at build time.
+    expect(
+      File('android/app/src/main/kotlin/gg/prinz/gebaerden/BackupJob.kt')
+          .readAsStringSync(),
+      contains('"backgroundBackup"'),
+    );
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains("@pragma('vm:entry-point')\nFuture<void> backgroundBackup()"),
+    );
+  });
+
+  test('notifications show a hand', () {
+    // Android only keeps an outline, and our full icon is a filled disc.
+    for (final path in [
+      'lib/platform/notify.dart',
+      'android/app/src/main/kotlin/gg/prinz/gebaerden/PackageJob.kt',
+    ]) {
+      final source = File(path).readAsStringSync();
+      expect(source, contains('ic_launcher_foreground'), reason: path);
+      expect(source, isNot(matches(r'ic_launcher\b')), reason: path);
+    }
+  });
+
+  test('nothing asks for a foreground service', () {
+    // Google Play wants a declaration and a video for each of them.
+    for (final entry in [
+      r'android\.permission\.FOREGROUND_SERVICE"',
+      r'background_downloader\.UIDTJobService"',
+    ]) {
+      expect(manifest, matches(RegExp('$entry\\s+tools:node="remove"')));
+    }
+    expect(manifest, isNot(contains('foregroundServiceType')));
+    expect(manifest, isNot(contains('FOREGROUND_SERVICE_')));
   });
 }

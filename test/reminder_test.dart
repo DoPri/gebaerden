@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/platform/notify.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'channels.dart';
 
@@ -26,6 +27,23 @@ void main() {
       contains('dexterous.com/flutter/local_notifications.initialize'),
     );
   });
+
+  for (final (device, used) in [
+    ('Europe/Luxembourg', 'Europe/Luxembourg'),
+    ('Europe/Vaduz', 'Europe/Vaduz'),
+    ('GMT', 'GMT'),
+    ('GMT+05:45', 'Etc/UTC'),
+  ]) {
+    test('a device in $device still starts', () async {
+      final berlin = tz.local;
+      addTearDown(() => tz.setLocalLocation(berlin));
+      channels.zone = device;
+
+      await initNotifications();
+
+      expect(tz.local.name, used);
+    });
+  }
 
   test('a daily reminder is one repeating alarm', () async {
     await initNotifications();
@@ -113,6 +131,7 @@ void main() {
   });
 
   test('refreshing rewrites the count without asking again', () async {
+    await initNotifications();
     await refreshReminders([(reminder: _daily, listId: 'kueche', due: 3)]);
 
     expect(channels.scheduled.single['body'], '3 Karten warten auf dich.');
@@ -127,9 +146,31 @@ void main() {
     );
   });
 
-  test('refreshing does nothing without a reminder', () async {
+  test('refreshing without a reminder takes old alarms down', () async {
+    channels.pending = [
+      {'id': 1, 'title': 'Gebärden üben', 'body': 'egal'},
+      {'id': 1234, 'title': 'Alle Gebärden', 'body': '5 von 99'},
+    ];
+
     await refreshReminders([]);
+
     expect(channels.scheduled, isEmpty);
+    expect(channels.cancelled, [1]);
+  });
+
+  test('two refreshes at once do not mix their alarms', () async {
+    await initNotifications();
+    const evening = Reminder(days: {1, 2}, hour: 20, minute: 0);
+    await Future.wait([
+      refreshReminders([(reminder: _weekdays, listId: 'alt', due: 3)]),
+      refreshReminders([(reminder: evening, listId: 'neu', due: 3)]),
+    ]);
+
+    final owners = channels.scheduled.map((a) => '${a['payload']}').toList();
+    expect(owners, [
+      for (var i = 0; i < 5; i++) 'lernen:alt',
+      for (var i = 0; i < 2; i++) 'lernen:neu',
+    ]);
   });
 
   test('refreshing does nothing when notifications are switched off', () async {

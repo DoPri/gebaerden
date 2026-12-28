@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:drift/drift.dart';
 
 import 'database.dart';
@@ -24,12 +22,8 @@ EntriesCompanion toCached(ApiEntry entry) {
   );
 }
 
-/// Tracks cache updates since upserts alter rows without changing total row count.
+/// Counts finished cache writes. Upserts change rows without changing their number.
 int entriesRevision = 0;
-
-/// Notifies listeners on cache writes to update initial counts loaded before background sync.
-final _entryWrites = StreamController<int>.broadcast();
-Stream<int> get entryWrites => _entryWrites.stream;
 
 /// Preserves existing detail videos when list responses lack full video lists.
 Future<List<CachedEntry>> cacheEntries(
@@ -37,10 +31,8 @@ Future<List<CachedEntry>> cacheEntries(
   List<ApiEntry> entries,
 ) async {
   if (entries.isEmpty) return [];
-  entriesRevision++;
-  _entryWrites.add(entriesRevision);
 
-  return db.transaction(() async {
+  final cached = await db.transaction(() async {
     final ids = entries.map((e) => e.id).toList();
     final existing = {
       for (final row in await (db.select(
@@ -61,6 +53,8 @@ Future<List<CachedEntry>> cacheEntries(
     await db.batch((b) => b.insertAllOnConflictUpdate(db.entries, rows));
     return (db.select(db.entries)..where((t) => t.id.isIn(ids))).get();
   });
+  entriesRevision++;
+  return cached;
 }
 
 Future<CachedEntry?> getEntry(AppDatabase db, int id) =>

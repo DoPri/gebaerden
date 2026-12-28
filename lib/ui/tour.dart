@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/queries.dart';
 import '../db/database.dart';
@@ -113,8 +114,8 @@ const tourSteps = <TourStep>[
     body:
         'So sieht eine Gebärde aus. Unter dem Video stellst du Tempo und '
         'Endlosschleife ein, gehst Bild für Bild vor und zurück, spiegelst '
-        'die Aufnahme oder öffnest das Vollbild. Gibt es mehrere Aufnahmen zu '
-        'einem Wort, stehen sie darunter zur Wahl.',
+        'die Aufnahme, wiederholst einen Abschnitt oder öffnest das Vollbild. '
+        'Gibt es mehrere Aufnahmen zu einem Wort, stehen sie darunter zur Wahl.',
   ),
   TourStep(
     place: TourPlace.learn,
@@ -141,7 +142,7 @@ const tourSteps = <TourStep>[
     body:
         'Sammle Wörter in eigenen Listen und lerne jede Liste für sich. '
         'Einstiegsthemen bieten dir fertige Listen, geteilte Listen öffnest du als '
-        'Datei. Für jede Liste kannst du individuelle Erinnerungen einstellen.',
+        'Datei.${kIsWeb ? '' : ' Für jede Liste kannst du individuelle Erinnerungen einstellen.'}',
   ),
   if (downloadsAvailable)
     TourStep(
@@ -373,9 +374,14 @@ class _TourState extends State<Tour> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            step.body,
-            style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
+          // Large type on a small screen needs more room than there is.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Text(
+                step.body,
+                style: TextStyle(fontSize: 14, height: 1.5, color: c.fgMuted),
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           Row(

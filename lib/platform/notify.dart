@@ -1,13 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 final _plugin = FlutterLocalNotificationsPlugin();
 
 // Plugin throws MissingPluginException on mobile web browsers.
-bool get _supported =>
+bool get remindersAvailable =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
@@ -60,52 +62,11 @@ class Reminder {
   int get hashCode => Object.hash(hour, minute, Object.hashAllUnordered(days));
 }
 
-({int hour, int minute})? parseTime(String value) {
-  final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(value.trim());
-  if (match == null) return null;
-
-  final hour = int.parse(match.group(1)!);
-  final minute = int.parse(match.group(2)!);
-  if (hour > 23 || minute > 59) return null;
-  return (hour: hour, minute: minute);
-}
-
-String encodeReminders(List<Reminder> reminders) => [
-  for (final r in reminders) '${(r.days.toList()..sort()).join()} ${r.time}',
-].join('\n');
-
-List<Reminder> parseReminders(String value) {
-  final out = <Reminder>[];
-  for (final line in value.split('\n')) {
-    final parts = line.trim().split(' ');
-    if (parts.length != 2) continue;
-
-    final days = {
-      for (final c in parts.first.split(''))
-        if (int.tryParse(c) case final d? when d >= 1 && d <= 7) d,
-    };
-    final at = parseTime(parts.last);
-    if (days.isEmpty || at == null) continue;
-
-    out.add(Reminder(days: days, hour: at.hour, minute: at.minute));
-  }
-  return out;
-}
-
-String describeReminder(Reminder reminder) {
-  final days = reminder.days.toList()..sort();
-  final when = switch (days) {
-    _ when days.length == 7 => 'Täglich',
-    [1, 2, 3, 4, 5] => 'Werktags',
-    [6, 7] => 'Am Wochenende',
-    [final one] => weekdayNames[one - 1],
-    _ => days.map((d) => weekdayNames[d - 1]).join(', '),
-  };
-  return '$when um ${reminder.time} Uhr';
-}
-
-String reminderBody(int due) =>
-    due > 0 ? '$due Karten warten auf dich.' : 'Zeit für ein paar Gebärden.';
+String reminderBody(int due) => switch (due) {
+  0 => 'Zeit für ein paar Gebärden.',
+  1 => 'Eine Karte wartet auf dich.',
+  _ => '$due Karten warten auf dich.',
+};
 
 tz.TZDateTime nextOccurrence(
   ({int hour, int minute}) at, {
@@ -135,22 +96,25 @@ tz.TZDateTime nextOccurrence(
 
 // Partition notification IDs to allow independent cancellation.
 const _firstPackageId = 1000;
+const _packageIds = 100000;
 
-int _packageId(String group) => _firstPackageId + group.hashCode.abs() % 100000;
+int _packageId(String group) =>
+    _firstPackageId + group.hashCode.abs() % _packageIds;
 
 typedef PackageAction = void Function(String action, String group);
 
 PackageAction? packageActionHandler;
 
 Future<void> initNotifications() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   tzdata.initializeTimeZones();
   final zone = await FlutterTimezone.getLocalTimezone();
-  tz.setLocalLocation(tz.getLocation(zone.identifier));
+  // An unknown zone must not prevent a start.
+  tz.setLocalLocation(tz.timeZoneDatabase.locations[zone.identifier] ?? tz.UTC);
 
   await _plugin.initialize(
     settings: const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: AndroidInitializationSettings('@mipmap/ic_launcher_foreground'),
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -162,7 +126,7 @@ Future<void> initNotifications() async {
 }
 
 Future<void> handleNotificationLaunch() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   final launch = await _plugin.getNotificationAppLaunchDetails();
   final response = launch?.notificationResponse;
   if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
@@ -194,7 +158,7 @@ Future<void> showPackage({
   required bool paused,
   String? note,
 }) async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
 
   await _plugin.show(
     id: _packageId(group),
@@ -244,11 +208,12 @@ Future<void> showPackage({
 }
 
 Future<void> hidePackage(String group) async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   await _plugin.cancel(id: _packageId(group));
 }
 
-// Clear stale notifications from killed processes.
+// Clear stale notifications from killed processes. Higher ids belong to jobs
+// that are still at work, see PackageJob.kt.
 Future<void> hideAllPackages() async {
   final android = _plugin
       .resolvePlatformSpecificImplementation<
@@ -257,8 +222,9 @@ Future<void> hideAllPackages() async {
   if (android == null) return;
 
   for (final active in await android.getActiveNotifications()) {
-    if ((active.id ?? 0) >= _firstPackageId) {
-      await _plugin.cancel(id: active.id!);
+    final id = active.id ?? 0;
+    if (id >= _firstPackageId && id < _firstPackageId + _packageIds) {
+      await _plugin.cancel(id: id);
     }
   }
 }
@@ -285,13 +251,14 @@ Future<bool> _permitted({required bool ask}) async {
 
 // Cancel reminders without affecting active download notifications.
 Future<void> cancelReminders() async {
-  if (!_supported) return;
+  if (!remindersAvailable) return;
   for (final pending in await pendingReminders()) {
     await _plugin.cancel(id: pending.id);
   }
 }
 
-Future<List<PendingNotificationRequest>> pendingReminders() async => _supported
+Future<List<PendingNotificationRequest>> pendingReminders() async =>
+    remindersAvailable
     ? (await _plugin.pendingNotificationRequests())
           .where((p) => p.id < _firstPackageId)
           .toList()
@@ -330,7 +297,24 @@ Future<void> _put(
 
 typedef DueReminder = ({Reminder reminder, String listId, int due});
 
+Future<void>? _scheduling;
+
+// Overlapping runs would leave alarms of both behind, so they take turns.
 Future<void> _schedule(List<DueReminder> reminders) async {
+  while (_scheduling != null) {
+    await _scheduling;
+  }
+  final done = Completer<void>();
+  _scheduling = done.future;
+  try {
+    await _replace(reminders);
+  } finally {
+    _scheduling = null;
+    done.complete();
+  }
+}
+
+Future<void> _replace(List<DueReminder> reminders) async {
   await cancelReminders();
 
   var id = 1;
@@ -347,14 +331,16 @@ Future<void> _schedule(List<DueReminder> reminders) async {
 }
 
 Future<bool> scheduleReminders(List<DueReminder> reminders) async {
-  if (!_supported) return false;
+  if (!remindersAvailable) return false;
   if (!await _permitted(ask: true)) return false;
   await _schedule(reminders);
   return true;
 }
 
-Future<void> refreshReminders(List<DueReminder> reminders) async {
-  if (!_supported || reminders.isEmpty) return;
-  if (!await _permitted(ask: false)) return;
+/// Rewrites all alarms without asking. False when notifications are off.
+Future<bool> refreshReminders(List<DueReminder> reminders) async {
+  if (!remindersAvailable) return false;
+  if (reminders.isNotEmpty && !await _permitted(ask: false)) return false;
   await _schedule(reminders);
+  return true;
 }

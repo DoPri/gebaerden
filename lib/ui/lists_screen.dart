@@ -2,18 +2,22 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../db/database.dart';
 import '../db/lists.dart';
+import '../db/reminders.dart';
 import '../db/repo.dart';
 import '../platform/files.dart';
 import '../platform/local.dart';
+import '../platform/notify.dart';
+import '../settings.dart';
 import '../theme.dart';
 import '../topics.dart';
 import '../transfer/list_file.dart';
+import 'practice_screen.dart';
 import 'tour.dart';
 import 'widgets/entry_list.dart';
 import 'widgets/pieces.dart';
@@ -102,7 +106,15 @@ class _ListsScreenState extends State<ListsScreen> {
       ],
     );
     if (file == null) return;
-    final text = await readText(file);
+    final String text;
+    try {
+      text = await readText(file);
+    } on Exception {
+      if (mounted) {
+        await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+      }
+      return;
+    }
     if (!mounted) return;
     await receiveListFile(context, widget.db, text);
     await _load();
@@ -191,25 +203,9 @@ class _ListsScreenState extends State<ListsScreen> {
                 runSpacing: 6,
                 children: [
                   for (final topic in topics)
-                    Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      child: Tappable(
-                        onTap: _pulling == null ? () => _pull(topic) : null,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: minTap),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.border),
-                          ),
-                          child: Text(
-                            _pulling == topic.name ? 'Lädt…' : topic.name,
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                      ),
+                    WordChip(
+                      _pulling == topic.name ? 'Lädt…' : topic.name,
+                      onTap: _pulling == null ? () => _pull(topic) : null,
                     ),
                 ],
               ),
@@ -280,8 +276,15 @@ Future<void> openSharedPath(
   AppDatabase db,
   String path,
 ) async {
-  if (!localExists(path)) return;
-  final text = await readText(XFile(path));
+  final String text;
+  try {
+    text = await readText(XFile(path));
+  } on Exception {
+    if (context.mounted) {
+      await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+    }
+    return;
+  }
   if (!context.mounted) return;
   await receiveListFile(context, db, text);
 }
@@ -344,20 +347,23 @@ class _ListScreenState extends State<ListScreen> {
   Future<void> _rename() async {
     final list = _list;
     if (list == null) return;
-    final name = await _ask(context, 'Liste umbenennen', list.name);
+    final name = await askText(context, 'Liste umbenennen', list.name);
     if (name == null) return;
     await renameList(widget.db, widget.id, name);
     await _load();
   }
 
   Future<void> _delete() async {
-    final ok = await _confirm(
+    final ok = await confirmDelete(
       context,
       'Liste löschen',
       'Die Wörter selbst bleiben im Wörterbuch erhalten.',
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final directions = SettingsScope.of(context).directions;
     await deleteList(widget.db, widget.id);
+    // Alarms of a deleted list would keep firing otherwise.
+    await syncReminders(widget.db, directions);
     if (mounted) context.pop();
   }
 
@@ -366,193 +372,111 @@ class _ListScreenState extends State<ListScreen> {
     final c = context.colors;
     final list = _list;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          list?.name ?? '…',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        actions: [
-          if (list != null) ...[
+    return DetailScaffold(
+      title: list?.name ?? '…',
+      actions: [
+        if (list != null) ...[
+          IconButton(
+            icon: const Icon(Icons.share_outlined, size: 19),
+            color: c.fgMuted,
+            tooltip: 'Liste teilen',
+            onPressed: () => shareList(widget.db, list),
+          ),
+          IconButton(
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            color: c.fgMuted,
+            tooltip: 'Liste duplizieren',
+            onPressed: () async {
+              final copy = await duplicateList(
+                widget.db,
+                widget.id,
+                '${list.name} (Kopie)',
+              );
+              if (copy != null && context.mounted) {
+                context.pushReplacement('/listen/${copy.id}');
+              }
+            },
+          ),
+          if (!isSystem(list)) ...[
             IconButton(
-              icon: const Icon(Icons.share_outlined, size: 19),
+              icon: const Icon(Icons.edit_outlined, size: 18),
               color: c.fgMuted,
-              tooltip: 'Liste teilen',
-              onPressed: () => shareList(widget.db, list),
+              tooltip: 'Liste umbenennen',
+              onPressed: _rename,
             ),
             IconButton(
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              color: c.fgMuted,
-              tooltip: 'Liste duplizieren',
-              onPressed: () async {
-                final copy = await duplicateList(
-                  widget.db,
-                  widget.id,
-                  '${list.name} (Kopie)',
-                );
-                if (copy != null && context.mounted) {
-                  context.pushReplacement('/listen/${copy.id}');
-                }
-              },
+              icon: const Icon(Icons.delete_outline, size: 19),
+              color: c.danger,
+              tooltip: 'Liste löschen',
+              onPressed: _delete,
             ),
-            if (!isSystem(list)) ...[
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                color: c.fgMuted,
-                tooltip: 'Liste umbenennen',
-                onPressed: _rename,
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 19),
-                color: c.danger,
-                tooltip: 'Liste löschen',
-                onPressed: _delete,
-              ),
-            ],
           ],
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
+      ],
+      body: EntryListView(
+        db: widget.db,
+        entries: _entries,
+        header: _header(),
+        onOpen: (entry) => context.push('/eintrag/${entry.id}'),
+        trailing: (entry) => IconButton(
+          icon: const Icon(Icons.delete_outline, size: 18),
+          color: c.fgMuted,
+          tooltip: '${entry.word} aus der Liste entfernen',
+          onPressed: () async {
+            await removeFromList(widget.db, widget.id, [entry.id]);
+            await _load();
+          },
         ),
       ),
-      // Reminders are scoped to the list itself, independent of entry count.
-      body: insetSides(
-        Column(
-          children: [
-            if (_entries.any((e) => e.hasVideo)) ...[
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppButton(
-                    label: 'Diese Liste lernen',
-                    icon: Icons.school_outlined,
-                    filled: true,
-                    // Use go() to switch tab branch instead of pushing onto current stack.
-                    onPressed: () => context.go('/lernen?liste=${widget.id}'),
-                  ),
+    );
+  }
+
+  // Scrolls with its words, on its side a phone has no room for both.
+  Widget _header() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_entries.any((e) => e.hasVideo)) ...[
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppButton(
+                  label: 'Diese Liste lernen',
+                  icon: Icons.school_outlined,
+                  filled: true,
+                  // Use go() to switch tab branch instead of pushing onto current stack.
+                  onPressed: () => context.go('/lernen?liste=${widget.id}'),
                 ),
-              ),
-              const HairLine(),
-            ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SectionLabel('Erinnerungen'),
-                  const SizedBox(height: 8),
-                  ReminderPanel(db: widget.db, listId: widget.id),
-                ],
-              ),
+                const SizedBox(height: 8),
+                PracticeButton(to: '/listen/${widget.id}/ueben'),
+              ],
             ),
-            const HairLine(),
-            if (_entries.isEmpty)
-              const Expanded(
-                child: Note(
-                  'Noch keine Wörter. Öffne eine Gebärde im Wörterbuch und '
-                  'füge sie zu einer Liste hinzu.',
-                ),
-              )
-            else
-              Expanded(
-                child: EntryListView(
-                  db: widget.db,
-                  entries: _entries,
-                  onOpen: (entry) => context.push('/eintrag/${entry.id}'),
-                  trailing: (entry) => IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    color: c.fgMuted,
-                    tooltip: '${entry.word} aus der Liste entfernen',
-                    onPressed: () async {
-                      await removeFromList(widget.db, widget.id, [entry.id]);
-                      await _load();
-                    },
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<String?> _ask(BuildContext context, String title, String initial) {
-  return showDialog<String>(
-    context: context,
-    builder: (context) => _AskDialog(title: title, initial: initial),
-  );
-}
-
-// State owns controller to outlive dialog dismiss animation.
-class _AskDialog extends StatefulWidget {
-  const _AskDialog({required this.title, required this.initial});
-
-  final String title;
-  final String initial;
-
-  @override
-  State<_AskDialog> createState() => _AskDialogState();
-}
-
-class _AskDialogState extends State<_AskDialog> {
-  late final _field = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: context.colors.surface,
-      title: Text(widget.title),
-      content: TextField(
-        controller: _field,
-        autofocus: true,
-        onSubmitted: (value) => Navigator.pop(context, value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, _field.text),
-          child: const Text('Speichern'),
-        ),
-      ],
-    );
-  }
-}
-
-Future<bool?> _confirm(BuildContext context, String title, String body) {
-  return showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: context.colors.surface,
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Abbrechen'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(
-            'Löschen',
-            style: TextStyle(color: context.colors.danger),
           ),
-        ),
+          const HairLine(),
+        ],
+        // Reminders belong to a list itself, however many words it has.
+        if (remindersAvailable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionLabel('Erinnerungen'),
+                const SizedBox(height: 8),
+                ReminderPanel(db: widget.db, listId: widget.id),
+              ],
+            ),
+          ),
+        if (_entries.isEmpty) ...[
+          const HairLine(),
+          const Note(
+            'Noch keine Wörter. Öffne eine Gebärde im Wörterbuch und '
+            'füge sie zu einer Liste hinzu.',
+          ),
+        ],
       ],
-    ),
-  );
+    );
+  }
 }

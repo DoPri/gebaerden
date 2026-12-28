@@ -3,8 +3,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "google-api-python-client==2.198.0",
-#     "google-auth-oauthlib==1.4.0",
+#     "google-api-python-client==2.204.1",
+#     "google-auth-oauthlib==1.6.0",
 # ]
 # ///
 

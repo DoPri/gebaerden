@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../db/database.dart';
 import '../srs/charset.dart';
@@ -39,6 +39,8 @@ class _CharsetScreenState extends State<CharsetScreen> {
 
   bool get _isAlphabet => widget.charset == Charset.alphabet;
 
+  String get _subject => _isAlphabet ? 'das Fingeralphabet' : 'die Zahlen';
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +70,8 @@ class _CharsetScreenState extends State<CharsetScreen> {
       if (mounted) {
         setState(() {
           _error =
-              'Die Gebärden für das Fingeralphabet konnten nicht geladen werden.';
+              'Die Gebärden für $_subject konnten nicht geladen werden. '
+              'Bitte überprüfe deine Verbindung.';
           _busy = false;
         });
       }
@@ -114,25 +117,15 @@ class _CharsetScreenState extends State<CharsetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final title = _isAlphabet ? 'Fingeralphabet' : 'Zahlen';
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (true) {
+    return DetailScaffold(
+      title: title,
+      body: switch (true) {
         _ when _busy => const Note('Lädt…'),
         _ when _error != null => Note(_error!, problem: true),
-        _ when _set.isEmpty => const Note(
-          'Es wurden keine Gebärden für das Fingeralphabet gefunden.',
+        _ when _set.isEmpty => Note(
+          'Es wurden keine Gebärden für $_subject gefunden.',
         ),
         _ => Column(
           children: [
@@ -159,7 +152,7 @@ class _CharsetScreenState extends State<CharsetScreen> {
             ),
           ],
         ),
-      }),
+      },
     );
   }
 
@@ -300,9 +293,11 @@ class _CharsetScreenState extends State<CharsetScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                AppButton(
-                  label: 'Nochmal zeigen',
-                  onPressed: () => setState(() => _step = 0),
+                Expanded(
+                  child: AppButton(
+                    label: 'Nochmal zeigen',
+                    onPressed: () => setState(() => _step = 0),
+                  ),
                 ),
               ],
             ),

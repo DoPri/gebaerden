@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/db/database.dart';
@@ -10,6 +9,7 @@ import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The trainer end to end on a device:
 ///   flutter test integration_test/learn_test.dart -d `device`
@@ -24,7 +24,7 @@ void main() {
 
   const video = ApiVideo(
     id: 951,
-    videoUrl: 'https://assets.wishlephant.com/signdict/videos/x.mp4',
+    videoUrl: 'https://cdn.wishlephant.com/signdict/videos/x.mp4',
     // No thumbnail on purpose. On a device the image is really fetched, and a
     // fabricated url would only make the harness report the 403 that the app
     // itself shrugs off.

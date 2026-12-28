@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -9,8 +8,10 @@ import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/network.dart';
 import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/theme.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
 
@@ -37,8 +38,28 @@ Future<Widget> harness(
         theme: appTheme(brightness),
         locale: appLocale,
         supportedLocales: appLocales,
-        localizationsDelegates: appDelegates,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(body: child),
+      ),
+    ),
+  );
+}
+
+/// Screens of [router] without tour and startup around them.
+Future<Widget> routed(AppDatabase db, GoRouter router) async {
+  downloads = Downloads(db);
+  final settings = AppSettings(db);
+  await settings.load();
+  return NetworkScope(
+    notifier: NetworkStatus(),
+    child: SettingsScope(
+      notifier: settings,
+      child: MaterialApp.router(
+        theme: appTheme(Brightness.light),
+        locale: appLocale,
+        supportedLocales: appLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        routerConfig: router,
       ),
     ),
   );

@@ -83,25 +83,11 @@ void main() {
     });
   });
 
-  group('parsing the time', () {
-    test('takes what the picker produces', () {
-      expect(parseTime('07:30'), (hour: 7, minute: 30));
-      expect(parseTime('7:05'), (hour: 7, minute: 5));
-      expect(parseTime('  19:00  '), (hour: 19, minute: 0));
-    });
-
-    test('rejects nonsense', () {
-      expect(parseTime('25:00'), isNull);
-      expect(parseTime('07:99'), isNull);
-      expect(parseTime('halb acht'), isNull);
-      expect(parseTime(''), isNull);
-      expect(parseTime('730'), isNull);
-    });
-  });
-
   group('the text', () {
-    test('names the count when something is due', () {
-      expect(reminderBody(12), contains('12'));
+    test('agrees with how many are due', () {
+      expect(reminderBody(1), 'Eine Karte wartet auf dich.');
+      expect(reminderBody(2), '2 Karten warten auf dich.');
+      expect(reminderBody(12), '12 Karten warten auf dich.');
     });
 
     test('drops the number when nothing is due', () {
@@ -154,51 +140,6 @@ void main() {
   });
 
   group('a reminder', () {
-    test('survives the round trip through the setting', () {
-      const list = [
-        Reminder(days: {1, 2, 3, 4, 5}, hour: 8, minute: 0),
-        Reminder(days: {6, 7}, hour: 11, minute: 30),
-      ];
-      expect(parseReminders(encodeReminders(list)), list);
-    });
-
-    test('a broken line is dropped, the rest stays', () {
-      final parsed = parseReminders('12345 08:00\nunsinn\n9 25:00\n67 11:30');
-      expect(parsed, hasLength(2));
-      expect(parsed.last.days, {6, 7});
-    });
-
-    test('nothing stored means no reminder', () {
-      expect(parseReminders(''), isEmpty);
-    });
-
-    test('says in words when it fires', () {
-      expect(
-        describeReminder(
-          const Reminder(days: {1, 2, 3, 4, 5, 6, 7}, hour: 19, minute: 0),
-        ),
-        'Täglich um 19:00 Uhr',
-      );
-      expect(
-        describeReminder(
-          const Reminder(days: {1, 2, 3, 4, 5}, hour: 8, minute: 0),
-        ),
-        'Werktags um 08:00 Uhr',
-      );
-      expect(
-        describeReminder(const Reminder(days: {6, 7}, hour: 11, minute: 0)),
-        'Am Wochenende um 11:00 Uhr',
-      );
-      expect(
-        describeReminder(const Reminder(days: {3}, hour: 7, minute: 5)),
-        'Mi um 07:05 Uhr',
-      );
-      expect(
-        describeReminder(const Reminder(days: {1, 4}, hour: 7, minute: 5)),
-        'Mo, Do um 07:05 Uhr',
-      );
-    });
-
     test('two that differ only in order are the same', () {
       expect(
         const Reminder(days: {7, 6}, hour: 9, minute: 0),

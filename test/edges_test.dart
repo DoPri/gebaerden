@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +23,7 @@ import 'package:gebaerden/ui/widgets/pieces.dart';
 import 'package:gebaerden/ui/widgets/sign_video.dart';
 import 'package:gebaerden/ui/widgets/variant_list.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'fake_video.dart';
@@ -140,6 +140,10 @@ void main() {
     expect(find.widgetWithText(EntryRow, 'Haus'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     await drain(tester);
+    // A request itself is only given up after its time limit.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 25));
+    }
   });
 
   group('the spelling drill', () {

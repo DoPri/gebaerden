@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
-ARG MISE_VERSION=2026.8.6
-ARG MISE_SHA256=cfe49784ec9683b38510846958cfecd9b59da84d4e8a38d18ffda19dc2941ead
+ARG MISE_VERSION=2026.12.20
+ARG MISE_SHA256=2c3a843e47389f2556cd09751e5f4b863f1e4c8ddfe8b50f83852853cfc6b200
 
 # The web build is the same bytes for every architecture. Only amd64 is
 # published, and this keeps the compiler off an emulated runner if another
 # platform is ever added, where only the nginx stage below is per platform.
-FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:d7e12182ce18b85b93007c1dedf31f2d29e01ccf3182cc4017c709b6259bc132 AS sdk
+FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sdk
 
 ARG MISE_VERSION
 ARG MISE_SHA256
@@ -45,7 +45,7 @@ FROM sdk AS build
 WORKDIR /src
 
 COPY pubspec.yaml pubspec.lock ./
-RUN flutter pub get
+RUN flutter pub get --enforce-lockfile
 
 COPY lib ./lib
 COPY web ./web
@@ -62,7 +62,7 @@ RUN find build/web -type f \
 		-o -name '*.wasm' -o -name '*.svg' \) \
 		-size +1k -exec gzip -9 -k -f {} +
 
-FROM nginxinc/nginx-unprivileged:1.31.4-alpine@sha256:901e944d1f4fc2bd077e8f5568b98c1f6f8cdacf6b97a87747c43134a339b9a7 AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
 
 LABEL org.opencontainers.image.title="DGS Lernen" \
 	  org.opencontainers.image.description="Deutsche Gebärdensprache lernen mit Videos von SignDict." \

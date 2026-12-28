@@ -18,7 +18,7 @@ Search thousands of signs, browse alphabetically, explore related words, or pull
 Slow motion down to 0.25x, continuous looping, mirroring for left-handed signers, and frame-by-frame control. Rights holder and license information are shown under every video.
 
 <b>Vocabulary trainer</b>
-Spaced repetition using FSRS—the same algorithm Anki uses. Three question types: self-rating, multiple choice, or free typing. You choose the direction: sign to word, word to sign, or a mix of both. Set daily limits for new cards and reviews, and track your progress with statistics on your current streak, cards learned, and upcoming reviews.
+Spaced repetition using FSRS, the same algorithm Anki uses. Three question types: self-rating, multiple choice, or free typing. You choose the direction: sign to word, word to sign, or a mix of both. Set daily limits for new cards and reviews, and track your progress with statistics on your current streak, cards learned, and upcoming reviews.
 
 <b>Fingerspelling and numbers</b>
 Every handshape from A to Z including umlauts, plus the numbers 0 to 20. In spelling mode, the app spells a word character by character, and you type what you read. Fingerspelling can be practiced independently from the main vocabulary.
@@ -27,7 +27,7 @@ Every handshape from A to Z including umlauts, plus the numbers 0 to 20. In spel
 Starter topics: greetings, family, colors, food and drink, time, weekdays, feelings, and getting around. Create your own custom lists, or use the "already know" list to remove mastered words from the trainer.
 
 <b>Reminders</b>
-Set a custom reminder for each list on the weekdays and at the exact time you pick.
+Set a custom reminder for each list, on any weekdays and around any time you like.
 
 <b>Sharing</b>
 Send your lists as a file. Anyone with the app can tap the attachment to import it directly. Single signs can be shared as web links.

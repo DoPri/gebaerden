@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../db/database.dart';
 import '../../db/reminders.dart';
@@ -39,28 +39,17 @@ class _ReminderPanelState extends State<ReminderPanel> {
     await _load();
     if (!mounted) return;
 
-    final due = await dueReminders(
-      widget.db,
-      SettingsScope.of(context).directions,
-    );
-    if (due.isEmpty) {
-      await cancelReminders();
-      if (mounted) setState(() => _note = null);
-      return;
-    }
-
+    final directions = SettingsScope.of(context).directions;
     // Only prompt for permissions on initial creation.
-    var ok = true;
-    if (ask) {
-      ok = await scheduleReminders(due);
-    } else {
-      await refreshReminders(due);
-    }
+    final ok = ask
+        ? await scheduleReminders(await dueReminders(widget.db, directions))
+        : await syncReminders(widget.db, directions);
     if (mounted) {
       setState(
         () => _note = ok
             ? null
-            : 'Die Benachrichtigungen müssen für diese App erlaubt werden.',
+            : 'Erlaube Benachrichtigungen für DGS Lernen in den '
+                  'Systemeinstellungen, damit dich die App erinnern kann.',
       );
     }
   }
@@ -134,7 +123,9 @@ class _ReminderPanelState extends State<ReminderPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 2,
+                  runSpacing: 2,
                   children: [
                     for (var day = 1; day <= 7; day++)
                       _Day(
@@ -148,12 +139,16 @@ class _ReminderPanelState extends State<ReminderPanel> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    AppButton(
-                      label: 'Um ${scoped.reminder.time} Uhr',
-                      icon: Icons.schedule,
-                      onPressed: () => _time(scoped),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppButton(
+                          label: 'Um ${scoped.reminder.time} Uhr',
+                          icon: Icons.schedule,
+                          onPressed: () => _time(scoped),
+                        ),
+                      ),
                     ),
-                    const Spacer(),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, size: 19),
                       color: c.fgMuted,
@@ -203,11 +198,11 @@ class _Day extends StatelessWidget {
     return Tappable(
       onTap: onTap,
       semanticLabel: name,
+      selected: on,
       child: Container(
         width: minTap,
         height: minTap,
         alignment: Alignment.center,
-        margin: const EdgeInsets.only(right: 2),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(4),
           border: Border.all(color: on ? c.accent : c.border),

@@ -26,14 +26,15 @@ repos:
 
       - id: flutter-analyze
         name: flutter analyze
-        entry: flutter analyze
+        # In a linked worktree git exports GIT_DIR and Flutter then misreads its own version.
+        entry: env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE flutter analyze
         language: system
         types: [dart]
         pass_filenames: false
 
       - id: flutter-test
         name: flutter test
-        entry: flutter test
+        entry: env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE flutter test
         language: system
         types_or: [dart, yaml]
         pass_filenames: false

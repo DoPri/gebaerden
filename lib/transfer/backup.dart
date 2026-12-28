@@ -6,26 +6,35 @@ import '../api/queries.dart';
 import '../db/database.dart';
 import '../db/lists.dart';
 import '../db/repo.dart';
+import '../srs/scheduler.dart';
 
 const backupSchema = 'signdict-trainer/v2';
 
 enum ImportMode { replace, merge }
 
-enum BackupSection { lists, progress, settings, reminders }
+enum BackupSection { lists, progress, notes, settings, reminders }
 
 const _sectionKeys = {
   BackupSection.lists: ['lists', 'listItems'],
   BackupSection.progress: ['cards', 'reviews'],
+  BackupSection.notes: ['notes'],
   BackupSection.settings: ['settings', 'variants'],
   BackupSection.reminders: ['reminders'],
 };
+
+// How far this device got with its dictionary and where it puts its backups
+// says nothing about another one.
+const _devicePrefixes = ['index:', 'device:'];
+
+Expression<bool> _portable($SettingsTable t) => Expression.and([
+  for (final prefix in _devicePrefixes) t.key.like('$prefix%').not(),
+]);
 
 Set<BackupSection> sectionsIn(String text) {
   final backup = _parse(text);
   return {
     for (final entry in _sectionKeys.entries)
-      if (entry.value.any((k) => (backup[k] as List?)?.isNotEmpty ?? false))
-        entry.key,
+      if (entry.value.any((k) => _list(backup, k).isNotEmpty)) entry.key,
   };
 }
 
@@ -63,6 +72,7 @@ String backupFileName(DateTime at) =>
 
 Future<String> exportBackup(
   AppDatabase db, {
+  DateTime? now,
   Set<BackupSection> sections = const {...BackupSection.values},
 }) async {
   Future<List<Map<String, dynamic>>> rows<T extends DataClass>(
@@ -80,7 +90,7 @@ Future<String> exportBackup(
 
   return jsonEncode({
     'schema': backupSchema,
-    'exportedAt': DateTime.now().toIso8601String(),
+    'exportedAt': (now ?? DateTime.now()).toIso8601String(),
     'cards': await rows(BackupSection.progress, db.select(db.cards).get),
     // Device-local autoincrement ID would collide on import.
     'reviews': await rows(
@@ -90,7 +100,11 @@ Future<String> exportBackup(
     ),
     'lists': await rows(BackupSection.lists, db.select(db.lists).get),
     'listItems': await rows(BackupSection.lists, db.select(db.listItems).get),
-    'settings': await rows(BackupSection.settings, db.select(db.settings).get),
+    'notes': await rows(BackupSection.notes, db.select(db.notes).get),
+    'settings': await rows(
+      BackupSection.settings,
+      (db.select(db.settings)..where(_portable)).get,
+    ),
     'variants': await rows(BackupSection.settings, db.select(db.variants).get),
     'reminders': await rows(
       BackupSection.reminders,
@@ -116,19 +130,50 @@ Map<String, dynamic> _parse(String text) {
   return raw;
 }
 
+BackupError _damaged() =>
+    BackupError('Die Sicherung ist beschädigt. Es wurde nichts importiert.');
+
+List<Object?> _list(Map<String, dynamic> backup, String key) {
+  final raw = backup[key] ?? const <Object?>[];
+  return raw is List ? raw : throw _damaged();
+}
+
 List<T> _rows<T>(
   Map<String, dynamic> backup,
   String key,
   T Function(Map<String, dynamic>) build,
 ) {
-  final raw = backup[key];
-  if (raw == null) return [];
-  if (raw is! List) throw BackupError('Der Abschnitt $key ist beschädigt.');
+  final raw = _list(backup, key);
   try {
-    return [for (final row in raw) build(row as Map<String, dynamic>)];
+    return [for (final row in raw) build(row! as Map<String, dynamic>)];
   } on Object {
-    throw BackupError('Der Abschnitt $key ist beschädigt.');
+    throw _damaged();
   }
+}
+
+// These throw on values that trainer or alarms would choke on later.
+StoredCard _card(Map<String, dynamic> json) {
+  final card = StoredCard.fromJson(json, serializer: _exact);
+  RangeError.checkValueInInterval(card.state, 1, 3);
+  if (card.id != cardId(card.entryId, card.direction)) {
+    throw FormatException(card.id);
+  }
+  return card;
+}
+
+StoredReview _review(Map<String, dynamic> json) {
+  final review = StoredReview.fromJson({...json, 'id': 0}, serializer: _exact);
+  RangeError.checkValueInInterval(review.rating, 1, 4);
+  jsonDecode(review.before) as Map<String, dynamic>;
+  return review;
+}
+
+StoredReminder _reminder(Map<String, dynamic> json) {
+  final row = StoredReminder.fromJson({...json, 'id': 0}, serializer: _exact);
+  RangeError.checkValueInInterval(row.hour, 0, 23);
+  RangeError.checkValueInInterval(row.minute, 0, 59);
+  if (!RegExp(r'^[1-7]+$').hasMatch(row.days)) throw FormatException(row.days);
+  return row;
 }
 
 Future<ImportSummary> importBackup(
@@ -140,41 +185,40 @@ Future<ImportSummary> importBackup(
   final backup = _parse(text);
   bool want(BackupSection section) => sections.contains(section);
 
-  final cards = _rows(
-    backup,
-    'cards',
-    (r) => StoredCard.fromJson(r, serializer: _exact),
-  );
-  final reviews = _rows(
-    backup,
-    'reviews',
-    (r) => StoredReview.fromJson({...r, 'id': 0}, serializer: _exact),
-  );
-  final lists = _rows(
-    backup,
+  List<T> rows<T>(
+    BackupSection section,
+    String key,
+    T Function(Map<String, dynamic>) build,
+  ) => want(section) ? _rows(backup, key, build) : [];
+
+  final cards = rows(BackupSection.progress, 'cards', _card);
+  final reviews = rows(BackupSection.progress, 'reviews', _review);
+  final lists = rows(
+    BackupSection.lists,
     'lists',
     (r) => StoredList.fromJson(r, serializer: _exact),
   );
-  final items = _rows(
-    backup,
+  final items = rows(
+    BackupSection.lists,
     'listItems',
     (r) => StoredListItem.fromJson(r, serializer: _exact),
   );
-  final settings = _rows(
-    backup,
+  final notes = rows(
+    BackupSection.notes,
+    'notes',
+    (r) => StoredNote.fromJson(r, serializer: _exact),
+  );
+  final settings = rows(
+    BackupSection.settings,
     'settings',
     (r) => StoredSetting.fromJson(r, serializer: _exact),
-  );
-  final variants = _rows(
-    backup,
+  )..removeWhere((s) => _devicePrefixes.any(s.key.startsWith));
+  final variants = rows(
+    BackupSection.settings,
     'variants',
     (r) => StoredVariant.fromJson(r, serializer: _exact),
   );
-  final reminders = _rows(
-    backup,
-    'reminders',
-    (r) => StoredReminder.fromJson({...r, 'id': 0}, serializer: _exact),
-  );
+  final reminders = rows(BackupSection.reminders, 'reminders', _reminder);
 
   await db.transaction(() async {
     if (mode == ImportMode.replace) {
@@ -186,19 +230,16 @@ Future<ImportSummary> importBackup(
         await db.delete(db.listItems).go();
         await db.delete(db.lists).go();
       }
+      if (want(BackupSection.notes)) await db.delete(db.notes).go();
       if (want(BackupSection.settings)) {
         await db.delete(db.variants).go();
-        await db.delete(db.settings).go();
+        await (db.delete(db.settings)..where(_portable)).go();
       }
       if (want(BackupSection.reminders)) await db.delete(db.reminders).go();
     }
 
-    if (want(BackupSection.lists)) {
-      await db.batch((b) {
-        b.insertAllOnConflictUpdate(db.lists, lists);
-        b.insertAllOnConflictUpdate(db.listItems, items);
-      });
-    }
+    if (want(BackupSection.lists)) await _mergeLists(db, lists, items);
+    if (want(BackupSection.notes)) await _mergeNotes(db, notes);
     if (want(BackupSection.settings)) {
       await db.batch((b) {
         b.insertAllOnConflictUpdate(db.settings, settings);
@@ -212,13 +253,54 @@ Future<ImportSummary> importBackup(
       await _mergeCards(db, cards, mode);
       await _mergeReviews(db, reviews, mode);
     }
+
+    await ensureSystemLists(db);
+    // Nobody could switch off a reminder whose list does not exist.
+    await (db.delete(db.reminders)..where(
+          (t) => t.listId.isNotInQuery(
+            db.selectOnly(db.lists)..addColumns([db.lists.id]),
+          ),
+        ))
+        .go();
   });
 
-  await ensureSystemLists(db);
   return ImportSummary(
     cards: cards.length,
     reviews: reviews.length,
     lists: lists.length,
+  );
+}
+
+Future<void> _mergeLists(
+  AppDatabase db,
+  List<StoredList> lists,
+  List<StoredListItem> items,
+) async {
+  final local = {for (final l in await db.select(db.lists).get()) l.id: l};
+  bool wins(StoredList list) {
+    final here = local[list.id];
+    return here == null ||
+        here.updatedAt == here.createdAt ||
+        list.updatedAt.isAfter(here.updatedAt);
+  }
+
+  await db.batch((b) {
+    b.insertAllOnConflictUpdate(db.lists, lists.where(wins));
+    // A word that is already in its list keeps its place.
+    b.insertAll(db.listItems, items, mode: InsertMode.insertOrIgnore);
+  });
+}
+
+/// A later text wins. After a replace there is nothing left to compare with.
+Future<void> _mergeNotes(AppDatabase db, List<StoredNote> incoming) async {
+  final local = {
+    for (final n in await db.select(db.notes).get()) n.entryId: n.updatedAt,
+  };
+  await db.batch(
+    (b) => b.insertAllOnConflictUpdate(
+      db.notes,
+      incoming.where((n) => local[n.entryId]?.isBefore(n.updatedAt) ?? true),
+    ),
   );
 }
 
@@ -307,6 +389,7 @@ Future<List<int>> missingEntryIds(AppDatabase db) async {
   final wanted = <int>{
     ...(await db.select(db.cards).get()).map((c) => c.entryId),
     ...(await db.select(db.listItems).get()).map((i) => i.entryId),
+    ...(await db.select(db.notes).get()).map((n) => n.entryId),
   };
   if (wanted.isEmpty) return [];
 
@@ -321,9 +404,10 @@ const _chunk = 100;
 
 Future<int> restoreEntries(AppDatabase db) async {
   final missing = await missingEntryIds(db);
+  var restored = 0;
   for (var i = 0; i < missing.length; i += _chunk) {
     final slice = missing.sublist(i, (i + _chunk).clamp(0, missing.length));
-    await cacheEntries(db, await fetchEntries(slice));
+    restored += (await cacheEntries(db, await fetchEntries(slice))).length;
   }
-  return missing.length;
+  return restored;
 }

@@ -1,16 +1,18 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
+import 'package:gebaerden/db/reminders.dart';
 import 'package:gebaerden/db/repo.dart';
+import 'package:gebaerden/platform/notify.dart';
 import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/more_screen.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'channels.dart';
 import 'harness.dart';
@@ -44,6 +46,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Exportieren'));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('exporting hands a file to the share sheet', (tester) async {
@@ -119,6 +123,59 @@ void main() {
     expect(find.textContaining('1 Wort importiert.'), findsOneWidget);
     expect((await db.select(db.cards).get()).single.entryId, 1);
     expect((await allLists(db)).map((l) => l.name), contains('Küche'));
+    await drain(tester);
+  });
+
+  testWidgets('imported settings and reminders apply at once', (tester) async {
+    final source = testDb();
+    addTearDown(source.close);
+    await source
+        .into(source.settings)
+        .insert(const StoredSetting(key: 'newPerDay', value: 7));
+    final list = await createList(source, 'Küche');
+    await addReminder(
+      source,
+      list.id,
+      const Reminder(days: {1}, hour: 8, minute: 0),
+    );
+    final file = File('${tmp.path}/sicherung.json')
+      ..writeAsStringSync(await exportBackup(source));
+    channels.pick = file.path;
+    await initNotifications();
+
+    await open(tester);
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Importieren').last);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    expect(channels.scheduled.single['payload'], 'lernen:${list.id}');
+    await tester.scrollUntilVisible(
+      find.text('Neue Karten'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('7'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('a file that cannot be read says so', (tester) async {
+    channels.pick = '${tmp.path}/weg.dgsbackup';
+    await open(tester);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Importieren'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Die Sicherung konnte nicht gelesen werden.'),
+      findsOneWidget,
+    );
     await drain(tester);
   });
 

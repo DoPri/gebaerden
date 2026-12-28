@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../api/queries.dart';
@@ -11,6 +11,7 @@ import '../packages/manager.dart';
 import '../search/dictionary.dart';
 import '../theme.dart';
 import 'widgets/list_picker.dart';
+import 'widgets/note_panel.dart';
 import 'widgets/pieces.dart';
 import 'widgets/sign_video.dart';
 import 'widgets/variant_list.dart';
@@ -99,38 +100,26 @@ class _EntryScreenState extends State<EntryScreen> {
     final c = context.colors;
     final entry = _entry;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
-        backgroundColor: c.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          entry?.word ?? '…',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        actions: [
-          if (entry != null)
-            IconButton(
-              icon: const Icon(Icons.share_outlined, size: 19),
-              color: c.fgMuted,
-              tooltip: 'Gebärde teilen',
-              onPressed: () => SharePlus.instance.share(
-                ShareParams(
-                  text: signdictUrl(
-                    entry.id,
-                    _videos.elementAtOrNull(_chosen)?.id,
-                  ),
-                  subject: entry.word,
+    return DetailScaffold(
+      title: entry?.word ?? '…',
+      actions: [
+        if (entry != null)
+          IconButton(
+            icon: const Icon(Icons.share_outlined, size: 19),
+            color: c.fgMuted,
+            tooltip: 'Gebärde teilen',
+            onPressed: () => SharePlus.instance.share(
+              ShareParams(
+                text: signdictUrl(
+                  entry.id,
+                  _videos.elementAtOrNull(_chosen)?.id,
                 ),
+                subject: entry.word,
               ),
             ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
-      ),
-      body: insetSides(switch (entry) {
+          ),
+      ],
+      body: switch (entry) {
         null when _failed => const Note(
           'Die Gebärde konnte nicht geladen werden.',
           problem: true,
@@ -144,7 +133,7 @@ class _EntryScreenState extends State<EntryScreen> {
               SignVideo(
                 db: widget.db,
                 video: _videos[_chosen.clamp(0, _videos.length - 1)],
-                label: entry.word,
+                label: 'Gebärde für ${entry.word}',
               ),
             if (_videos.length > 1)
               VariantList(
@@ -153,6 +142,7 @@ class _EntryScreenState extends State<EntryScreen> {
                 selected: _chosen,
                 word: entry.word,
                 onSelect: _pick,
+                onCompare: () => context.push('/eintrag/${entry.id}/vergleich'),
               ),
             if (entry.description != null) ...[
               const HairLine(),
@@ -164,6 +154,8 @@ class _EntryScreenState extends State<EntryScreen> {
                 ),
               ),
             ],
+            const HairLine(),
+            NotePanel(db: widget.db, entry: entry),
             if (entry.hasVideo && downloadsAvailable) ...[
               const HairLine(),
               Padding(
@@ -210,7 +202,7 @@ class _EntryScreenState extends State<EntryScreen> {
             ),
           ],
         ),
-      }),
+      },
     );
   }
 }

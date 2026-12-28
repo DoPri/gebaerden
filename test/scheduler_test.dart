@@ -148,6 +148,41 @@ void main() {
       expect(card.suspended, isTrue);
     });
 
+    test('a resumed card stays in training until it lapses again', () async {
+      await seed(1);
+      await db
+          .into(db.cards)
+          .insertOnConflictUpdate(
+            (await getOrCreateCard(db, 1, Direction.recognition)).copyWith(
+              state: f.State.review.value,
+              stability: const Value(10),
+              difficulty: const Value(5),
+              lapses: leechLapses,
+              suspended: true,
+            ),
+          );
+      await resumeCards(db, 1);
+
+      var card = await getOrCreateCard(db, 1, Direction.recognition);
+      card = await gradeCard(db, card, f.Rating.good);
+      expect(card.suspended, isFalse);
+      expect(card.lapses, leechLapses);
+
+      card = card.copyWith(lapses: 2 * leechLapses - 1);
+      card = await gradeCard(db, card, f.Rating.again);
+      expect(card.suspended, isTrue);
+    });
+
+    test('knowing a suspended card later in a round keeps it out', () async {
+      await seed(1);
+      final card = (await getOrCreateCard(
+        db,
+        1,
+        Direction.recognition,
+      )).copyWith(lapses: leechLapses, suspended: true);
+      expect((await gradeCard(db, card, f.Rating.good)).suspended, isTrue);
+    });
+
     test('a row without stability does not kill the trainer', () async {
       await seed(1);
       // Guards against unchecked null dereference in dart-fsrs.

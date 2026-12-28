@@ -26,7 +26,7 @@ void main() {
 
   const video = ApiVideo(
     id: 951,
-    videoUrl: 'https://assets.wishlephant.com/signdict/videos/x.mp4',
+    videoUrl: 'https://cdn.wishlephant.com/signdict/videos/x.mp4',
     thumbnailUrl: null,
     license: 'by-sa/3.0/de',
     copyright: 'Philipps',
@@ -118,7 +118,7 @@ void main() {
     final pending = await pendingReminders();
     expect(pending, hasLength(5));
     // One card in the list, not the two in the cache.
-    expect(pending.first.body, contains('1'));
+    expect(pending.first.body, 'Eine Karte wartet auf dich.');
     expect(pending.first.payload, 'lernen:${list.id}');
   });
 
@@ -148,7 +148,7 @@ void main() {
     final pending = await pendingReminders();
     expect(pending, hasLength(2));
     final bodies = {for (final p in pending) p.payload: p.body};
-    expect(bodies['lernen:${one.id}'], contains('1'));
+    expect(bodies['lernen:${one.id}'], 'Eine Karte wartet auf dich.');
     expect(bodies['lernen:${two.id}'], contains('2'));
   });
 
