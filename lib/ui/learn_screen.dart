@@ -62,7 +62,9 @@ class _LearnScreenState extends State<LearnScreen>
   Map<int, String> _notes = {};
   List<CachedEntry> _pool = [];
   List<StoredList> _lists = [];
-  var _seen = 0;
+
+  /// This round in order, latest answer last.
+  final _answered = <StoredCard>[];
   var _running = false;
   var _due = 0;
   var _fresh = 0;
@@ -71,6 +73,8 @@ class _LearnScreenState extends State<LearnScreen>
   var _writing = false;
 
   StoredCard? get _card => _queue.isEmpty ? null : _queue.first;
+
+  int get _seen => _answered.length;
 
   var _loaded = false;
 
@@ -143,7 +147,11 @@ class _LearnScreenState extends State<LearnScreen>
     await _loadLists();
   }
 
+  var _previews = 0;
+
   Future<void> _preview() async {
+    // A larger list takes longer and must not end up under a newer one.
+    final mine = ++_previews;
     final settings = SettingsScope.of(context);
     final scope = await _scope();
     final deck = await buildDeck(
@@ -156,7 +164,7 @@ class _LearnScreenState extends State<LearnScreen>
       ),
     );
     final words = await getEntries(widget.db, scope ?? const []);
-    if (mounted) {
+    if (mounted && mine == _previews) {
       setState(() {
         _due = deck.dueCount;
         _fresh = deck.newCount;
@@ -197,7 +205,7 @@ class _LearnScreenState extends State<LearnScreen>
       _notes = notes;
       _pool = pool;
       _queue = deck.cards;
-      _seen = 0;
+      _answered.clear();
       _running = true;
     });
   }
@@ -215,7 +223,13 @@ class _LearnScreenState extends State<LearnScreen>
     );
     final StoredCard graded;
     try {
-      graded = await gradeCard(widget.db, card, rating);
+      // An import may have replaced this card since it was dealt.
+      final now = await getOrCreateCard(
+        widget.db,
+        card.entryId,
+        card.direction,
+      );
+      graded = await gradeCard(widget.db, now, rating);
     } finally {
       _writing = false;
     }
@@ -223,7 +237,7 @@ class _LearnScreenState extends State<LearnScreen>
     if (!mounted) return;
 
     setState(() {
-      _seen++;
+      _answered.add(graded);
       _queue = rating == f.Rating.again ? [...rest, graded] : rest;
       if (_queue.isEmpty) _running = false;
     });
@@ -231,12 +245,24 @@ class _LearnScreenState extends State<LearnScreen>
   }
 
   Future<void> _undo() async {
-    final restored = await undoLast(widget.db);
-    if (restored == null || !mounted) return;
+    if (_answered.isEmpty || _writing) return;
+    _writing = true;
+    final StoredCard? restored;
+    try {
+      restored = await undoLast(widget.db, _answered.last);
+    } finally {
+      _writing = false;
+    }
+    if (!mounted) return;
     setState(() {
-      _queue = [restored, ..._queue.where((c) => c.id != restored.id)];
-      _seen = (_seen - 1).clamp(0, 9999);
-      _running = true;
+      if (restored case final card?) {
+        _queue = [card, ..._queue.where((c) => c.id != card.id)];
+        _answered.removeLast();
+        _running = true;
+      } else {
+        // An import came in between, and its answers are not from this round.
+        _answered.clear();
+      }
     });
   }
 

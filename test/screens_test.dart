@@ -1,8 +1,13 @@
+import 'package:drift/drift.dart'
+    show ApplyInterceptor, QueryExecutor, QueryInterceptor, Value;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fsrs/fsrs.dart' as f;
 import 'package:gebaerden/db/database.dart';
 import 'package:gebaerden/db/lists.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/settings.dart';
+import 'package:gebaerden/srs/scheduler.dart';
 import 'package:gebaerden/ui/dictionary_screen.dart';
 import 'package:gebaerden/ui/learn_screen.dart';
 import 'package:gebaerden/ui/lists_screen.dart';
@@ -15,6 +20,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 import 'support.dart';
+
+/// Every query takes [by], so a longer row of them ends after a shorter one.
+class _Slow extends QueryInterceptor {
+  var by = Duration.zero;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    if (by > Duration.zero) await Future<void>.delayed(by);
+    return super.runSelect(executor, statement, args);
+  }
+}
 
 void main() {
   late AppDatabase db;
@@ -134,6 +154,92 @@ void main() {
 
       expect(find.text('Loslegen'), findsNothing);
       expect(find.textContaining('nichts fällig'), findsOneWidget);
+    });
+
+    testWidgets('leaving a list at once does not bring its numbers along', (
+      tester,
+    ) async {
+      final slow = _Slow();
+      final db = AppDatabase(NativeDatabase.memory().interceptWith(slow));
+      addTearDown(db.close);
+      await cacheEntries(db, [
+        for (var i = 1; i <= 5; i++)
+          sampleEntry(id: i, text: 'Wort $i', currentVideo: sampleVideo),
+      ]);
+      final list = await createList(db, 'Küche');
+      await addToList(db, list.id, [1, 2]);
+      // Creating them later would count everything once more.
+      await ensureSystemLists(db);
+      final every = await harness(db, LearnScreen(db: db));
+      final one = await harness(db, LearnScreen(db: db, listId: list.id));
+
+      slow.by = const Duration(milliseconds: 10);
+      await tester.pumpWidget(one);
+      await tester.pumpWidget(every);
+      await settle(tester);
+      expect(find.text('Frei üben'), findsNothing);
+      expect(find.text('5'), findsOneWidget);
+      slow.by = Duration.zero;
+      await drain(tester);
+    });
+
+    testWidgets('an answer builds on what an import stored meanwhile', (
+      tester,
+    ) async {
+      await seed(1);
+      await tester.pumpWidget(await harness(db, LearnScreen(db: db)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Loslegen'));
+      await settle(tester);
+
+      final before = DateTime.now().subtract(const Duration(days: 90));
+      await db
+          .into(db.cards)
+          .insert(
+            newCard(1, Direction.recognition, before).copyWith(
+              state: f.State.review.value,
+              stability: const Value(90),
+              difficulty: const Value(5),
+              lastReview: Value(before),
+              reps: 7,
+            ),
+          );
+      await tester.tap(find.text('Auflösen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gut'));
+      await settle(tester);
+
+      final card = (await db.select(db.cards).get()).single;
+      expect(card.reps, 8);
+      expect(card.stability, greaterThan(90));
+      await drain(tester);
+    });
+
+    testWidgets('taking back an answer from an import opens no card', (
+      tester,
+    ) async {
+      await seed(1);
+      await tester.pumpWidget(await harness(db, LearnScreen(db: db)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Loslegen'));
+      await settle(tester);
+      await tester.tap(find.text('Auflösen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gut'));
+      await settle(tester);
+      expect(find.text('1 Karte gelernt.'), findsOneWidget);
+
+      // This answer belongs to a word our round never had.
+      await gradeCard(
+        db,
+        newCard(99, Direction.recognition, DateTime.now()),
+        f.Rating.good,
+      );
+      await tester.tap(find.byTooltip('Letzte Antwort zurücknehmen'));
+      await settle(tester);
+      expect(find.text('Umfang'.toUpperCase()), findsOneWidget);
+      expect(await db.select(db.reviews).get(), hasLength(2));
+      await drain(tester);
     });
 
     testWidgets('the counts follow the dictionary arriving afterwards', (

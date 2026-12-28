@@ -210,6 +210,8 @@ void main() {
       expect(restored.due, before.due);
       expect(restored.stability, before.stability);
       expect(await db.select(db.reviews).get(), isEmpty);
+      // On disk as well, or this card would no longer count as new.
+      expect(await getOrCreateCard(db, 1, Direction.recognition), before);
     });
 
     test('takes a lapse back too', () async {

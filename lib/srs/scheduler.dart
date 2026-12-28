@@ -196,7 +196,7 @@ Future<StoredCard> gradeCard(
   );
 
   await db.transaction(() async {
-    await db.into(db.cards).insertOnConflictUpdate(updated);
+    await _put(db, updated);
     await db
         .into(db.reviews)
         .insert(
@@ -231,14 +231,24 @@ Future<void> resumeCards(AppDatabase db, int entryId) =>
       const CardsCompanion(suspended: Value(false)),
     );
 
+// Passed as a row, drift would leave out every column that became null.
+Future<void> _put(AppDatabase db, StoredCard card) =>
+    db.into(db.cards).insertOnConflictUpdate(card.toCompanion(false));
+
 /// Review logs store prior card snapshots because dart-fsrs lacks undo support.
-Future<StoredCard?> undoLast(AppDatabase db) async {
+/// With [graded], only if no other answer came after it.
+Future<StoredCard?> undoLast(AppDatabase db, [StoredCard? graded]) async {
   final last =
       await (db.select(db.reviews)
             ..orderBy([(t) => OrderingTerm.desc(t.id)])
             ..limit(1))
           .getSingleOrNull();
   if (last == null) return null;
+  if (graded != null &&
+      (last.cardId != graded.id ||
+          !last.reviewedAt.isAtSameMomentAs(graded.lastReview!))) {
+    return null;
+  }
 
   final restored = StoredCard.fromJson(
     jsonDecode(last.before) as Map<String, dynamic>,
@@ -246,7 +256,7 @@ Future<StoredCard?> undoLast(AppDatabase db) async {
   );
 
   await db.transaction(() async {
-    await db.into(db.cards).insertOnConflictUpdate(restored);
+    await _put(db, restored);
     await (db.delete(db.reviews)..where((t) => t.id.equals(last.id))).go();
   });
   return restored;
