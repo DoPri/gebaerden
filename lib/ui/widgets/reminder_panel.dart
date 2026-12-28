@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -110,6 +111,56 @@ class _ReminderPanelState extends State<ReminderPanel> {
     await _apply(ask: false);
   }
 
+  /// Days and time share a right edge, and bins line up with those of words.
+  /// On a narrow phone days give way for that.
+  Widget _row(ScopedReminder scoped) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = min(7 * minTap + 6 * _gap, constraints.maxWidth - minTap);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: width,
+            child: Row(
+              spacing: _gap,
+              children: [
+                for (var day = 1; day <= 7; day++)
+                  Expanded(
+                    child: _Day(
+                      label: weekdayNames[day - 1],
+                      name: weekdayLongNames[day - 1],
+                      on: scoped.reminder.days.contains(day),
+                      onTap: () => _toggle(scoped, day),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              SizedBox(
+                width: width,
+                child: AppButton(
+                  label: 'Um ${scoped.reminder.time} Uhr',
+                  icon: Icons.schedule,
+                  onPressed: () => _time(scoped),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 18),
+                color: context.colors.fgMuted,
+                tooltip: 'Erinnerung entfernen',
+                onPressed: () => _remove(scoped),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -120,48 +171,10 @@ class _ReminderPanelState extends State<ReminderPanel> {
         for (final scoped in _reminders)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 2,
-                  runSpacing: 2,
-                  children: [
-                    for (var day = 1; day <= 7; day++)
-                      _Day(
-                        label: weekdayNames[day - 1],
-                        name: weekdayLongNames[day - 1],
-                        on: scoped.reminder.days.contains(day),
-                        onTap: () => _toggle(scoped, day),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: AppButton(
-                          label: 'Um ${scoped.reminder.time} Uhr',
-                          icon: Icons.schedule,
-                          onPressed: () => _time(scoped),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 19),
-                      color: c.fgMuted,
-                      tooltip: 'Erinnerung entfernen',
-                      onPressed: () => _remove(scoped),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            child: _row(scoped),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
           child: AppButton(
             label: _reminders.isEmpty
                 ? 'Erinnerung einrichten'
@@ -170,14 +183,20 @@ class _ReminderPanelState extends State<ReminderPanel> {
             onPressed: _add,
           ),
         ),
-        if (_note != null) ...[
-          const SizedBox(height: 6),
-          Text(_note!, style: TextStyle(fontSize: 12, color: c.fgMuted)),
-        ],
+        if (_note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, right: 16),
+            child: Text(
+              _note!,
+              style: TextStyle(fontSize: 12, color: c.fgMuted),
+            ),
+          ),
       ],
     );
   }
 }
+
+const _gap = 2.0;
 
 class _Day extends StatelessWidget {
   const _Day({
@@ -200,7 +219,6 @@ class _Day extends StatelessWidget {
       semanticLabel: name,
       selected: on,
       child: Container(
-        width: minTap,
         height: minTap,
         alignment: Alignment.center,
         decoration: BoxDecoration(

@@ -35,7 +35,8 @@ import 'support.dart';
 
 const _word = 'Entschuldigungsschreiben';
 
-/// 48 px for everything but links under a clip, which are wanted that way.
+/// 48 px for everything but links under a clip and, on a narrow phone, a
+/// weekday's width. Both are wanted that way.
 class _TapTargets extends MinimumTapTargetGuideline {
   const _TapTargets()
     : super(
@@ -47,7 +48,10 @@ class _TapTargets extends MinimumTapTargetGuideline {
   bool shouldSkipNode(SemanticsNode node) =>
       super.shouldSkipNode(node) ||
       node.label.startsWith('Lizenz: ') ||
-      node.label == 'Originalquelle';
+      node.label == 'Originalquelle' ||
+      weekdayLongNames.contains(node.label) &&
+          node.rect.height >= minTap &&
+          node.rect.width >= 40;
 }
 
 /// Puts every screen on a small phone, on its side and under large type.
@@ -220,6 +224,46 @@ void main() {
       tab ? router.go(path) : router.push(path).ignore();
     }
     await settle(tester);
+  }
+
+  for (final width in const [360.0, 393.0, 411.0]) {
+    testWidgets('a reminder keeps its edges at $width', (tester) async {
+      tester.view
+        ..physicalSize = Size(width, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await open(tester, '/listen/LISTE');
+
+      Rect button(String label) => tester.getRect(
+        find
+            .ancestor(of: find.text(label), matching: find.byType(AppButton))
+            .first,
+      );
+      final sunday = tester.getRect(
+        find
+            .ancestor(of: find.text('So'), matching: find.byType(Tappable))
+            .first,
+      );
+      final time = button('Um 08:00 Uhr');
+      final bin = tester.getRect(
+        find.descendant(
+          of: find.byTooltip('Erinnerung entfernen').first,
+          matching: find.byType(Icon),
+        ),
+      );
+      final below = tester.getRect(
+        find.descendant(
+          of: find.byTooltip('Wort 2 aus der Liste entfernen'),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(time.right, moreOrLessEquals(sunday.right));
+      expect((bin.left, bin.right), (below.left, below.right));
+      expect(bin.left, greaterThan(sunday.right));
+      expect(button('Erinnerung hinzufügen').right, width - 16);
+      await drain(tester);
+      await tester.pump(const Duration(seconds: 5));
+    });
   }
 
   for (final (name, size, scale) in const [

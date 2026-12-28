@@ -464,7 +464,7 @@ class _ListScreenState extends State<ListScreen> {
         // Reminders belong to a list itself, however many words it has.
         if (remindersAvailable)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 0, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
