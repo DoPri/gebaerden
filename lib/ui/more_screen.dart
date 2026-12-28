@@ -23,6 +23,7 @@ import 'live.dart';
 import 'offline_screen.dart';
 import 'tour.dart';
 import 'widgets/entry_list.dart';
+import 'widgets/list_conflict_dialog.dart';
 import 'widgets/pieces.dart';
 import 'widgets/section_dialog.dart';
 import 'widgets/stats_panel.dart';
@@ -585,6 +586,25 @@ class _BackupState extends State<_Backup> {
     }
   }
 
+  /// Null once a question is left open, which calls off an import.
+  Future<Set<String>?> _listsToKeep(String text, SectionChoice choice) async {
+    if (choice.mode == ImportMode.replace) return const {};
+    if (!choice.sections.contains(BackupSection.lists)) return const {};
+
+    final keep = <String>{};
+    for (final conflict in await listConflicts(widget.db, text)) {
+      if (!mounted) return null;
+      switch (await askWhichList(context, conflict)) {
+        case null:
+          return null;
+        case ListSide.device:
+          keep.add(conflict.here.id);
+        case ListSide.backup:
+      }
+    }
+    return keep;
+  }
+
   Future<void> _import() async {
     final file = await openFile(
       acceptedTypeGroups: const [
@@ -625,11 +645,14 @@ class _BackupState extends State<_Backup> {
     final settings = SettingsScope.of(context);
     setState(() => _busy = true);
     try {
+      final keep = await _listsToKeep(text, choice);
+      if (keep == null) return;
       final summary = await importBackup(
         widget.db,
         text,
         choice.mode,
         sections: choice.sections,
+        keep: keep,
       );
       await settings.load();
       await syncReminders(widget.db, settings.directions);

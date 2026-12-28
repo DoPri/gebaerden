@@ -449,7 +449,7 @@ void main() {
     }
   });
 
-  test('merging keeps a newer name and its order on this device', () async {
+  test('merging keeps a list and its order when asked to', () async {
     final list = await createList(db, 'Alt');
     await addToList(db, list.id, [1, 2]);
     final text = await exportBackup(db);
@@ -457,10 +457,28 @@ void main() {
     await removeFromList(db, list.id, [1]);
     await addToList(db, list.id, [1]);
     await renameList(db, list.id, 'Neu');
-    await importBackup(db, text, ImportMode.merge);
+    final conflict = (await listConflicts(db, text)).single;
+    expect((conflict.here.name, conflict.there.name), ('Neu', 'Alt'));
+    await importBackup(db, text, ImportMode.merge, keep: {list.id});
 
     expect((await allLists(db)).map((l) => l.name), contains('Neu'));
     expect(await listEntryIds(db, list.id), [2, 1]);
+  });
+
+  test('only a list that was changed here and differs is a conflict', () async {
+    final same = await createList(db, 'Gleich');
+    await addToList(db, same.id, [1]);
+    final other = testDb();
+    addTearDown(other.close);
+    await importBackup(other, await exportBackup(db), ImportMode.replace);
+    await ensureSystemLists(db);
+    await setListLimits(other, 'favourites', newPerDay: 3);
+    await addToList(other, same.id, [2]);
+    final text = await exportBackup(other);
+
+    expect(await listConflicts(db, text), isEmpty);
+    await addToList(db, 'favourites', [1]);
+    expect((await listConflicts(db, text)).single.there.newPerDay, 3);
   });
 
   test('merging takes over that a list went back to its default', () async {

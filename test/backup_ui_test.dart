@@ -190,6 +190,77 @@ void main() {
     await drain(tester);
   });
 
+  group('a list that differs on both sides', () {
+    late StoredList list;
+
+    // Here it is „Kurs“ with its own limit, in a file it has an older name.
+    Future<void> import(WidgetTester tester) async {
+      list = await createList(db, 'Kurs alt');
+      await addToList(db, list.id, [1]);
+      final file = File('${tmp.path}/sicherung.json')
+        ..writeAsStringSync(await exportBackup(db));
+      channels.pick = file.path;
+      await renameList(db, list.id, 'Kurs');
+      await setListLimits(db, list.id, newPerDay: 5);
+      await removeFromList(db, list.id, [1]);
+      await addToList(db, list.id, [2]);
+      stubApi({'e0': null, 'e1': null});
+
+      await open(tester);
+      for (var i = 0; i < 2; i++) {
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Importieren').last);
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        });
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Welche Liste behalten?'), findsOneWidget);
+      expect(find.text('Kurs, 5 neue Karten am Tag'), findsOneWidget);
+      expect(find.text('Kurs alt, ohne eigene Tageslimits'), findsOneWidget);
+    }
+
+    Future<void> answer(WidgetTester tester, String label) async {
+      await tester.runAsync(() async {
+        await tester.tap(find.text(label));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Welche Liste behalten?'), findsNothing);
+    }
+
+    Future<(String, int?)> stored() async {
+      final row = (await allLists(db)).firstWhere((l) => l.id == list.id);
+      return (row.name, row.newPerDay);
+    }
+
+    testWidgets('stays as it is here', (tester) async {
+      await import(tester);
+      await answer(tester, 'Vom Gerät');
+      expect(await stored(), ('Kurs', 5));
+      expect(await listEntryIds(db, list.id), unorderedEquals([1, 2]));
+      await drain(tester);
+    });
+
+    testWidgets('becomes what its file says', (tester) async {
+      await import(tester);
+      await answer(tester, 'Aus der Sicherung');
+      expect(await stored(), ('Kurs alt', null));
+      expect(await listEntryIds(db, list.id), unorderedEquals([1, 2]));
+      await drain(tester);
+    });
+
+    testWidgets('without an answer nothing is imported', (tester) async {
+      await import(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Welche Liste behalten?'), findsNothing);
+      expect(await stored(), ('Kurs', 5));
+      expect(await listEntryIds(db, list.id), [2]);
+      expect(find.textContaining('importiert.'), findsNothing);
+      await drain(tester);
+    });
+  });
+
   testWidgets('a file that cannot be read says so', (tester) async {
     channels.pick = '${tmp.path}/weg.dgsbackup';
     await open(tester);

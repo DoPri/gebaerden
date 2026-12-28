@@ -180,11 +180,36 @@ StoredReminder _reminder(Map<String, dynamic> json) {
   return row;
 }
 
+StoredList _listRow(Map<String, dynamic> json) =>
+    StoredList.fromJson(json, serializer: _exact);
+
+/// One list, as it is on this device and in a backup.
+typedef ListConflict = ({StoredList here, StoredList there});
+
+bool _alike(StoredList a, StoredList b) =>
+    (a.name, a.newPerDay, a.reviewPerDay) ==
+    (b.name, b.newPerDay, b.reviewPerDay);
+
+/// Lists whose name or limits differ, so somebody has to say which ones count.
+/// A list nobody has touched here since it was made has nothing to lose.
+Future<List<ListConflict>> listConflicts(AppDatabase db, String text) async {
+  final incoming = _rows(_parse(text), 'lists', _listRow);
+  final local = {for (final l in await db.select(db.lists).get()) l.id: l};
+  return [
+    for (final there in incoming)
+      if (local[there.id] case final here?
+          when here.updatedAt != here.createdAt && !_alike(here, there))
+        (here: here, there: there),
+  ];
+}
+
+/// When merging, lists in [keep] stay as they are here and only gain words.
 Future<ImportSummary> importBackup(
   AppDatabase db,
   String text,
   ImportMode mode, {
   Set<BackupSection> sections = const {...BackupSection.values},
+  Set<String> keep = const {},
 }) async {
   final backup = _parse(text);
   bool want(BackupSection section) => sections.contains(section);
@@ -197,11 +222,7 @@ Future<ImportSummary> importBackup(
 
   final cards = rows(BackupSection.progress, 'cards', _card);
   final reviews = rows(BackupSection.progress, 'reviews', _review);
-  final lists = rows(
-    BackupSection.lists,
-    'lists',
-    (r) => StoredList.fromJson(r, serializer: _exact),
-  );
+  final lists = rows(BackupSection.lists, 'lists', _listRow);
   final items = rows(
     BackupSection.lists,
     'listItems',
@@ -242,7 +263,7 @@ Future<ImportSummary> importBackup(
       if (want(BackupSection.reminders)) await db.delete(db.reminders).go();
     }
 
-    if (want(BackupSection.lists)) await _mergeLists(db, lists, items);
+    if (want(BackupSection.lists)) await _mergeLists(db, lists, items, keep);
     if (want(BackupSection.notes)) await _mergeNotes(db, notes);
     if (want(BackupSection.settings)) {
       await db.batch((b) {
@@ -275,20 +296,13 @@ Future<void> _mergeLists(
   AppDatabase db,
   List<StoredList> lists,
   List<StoredListItem> items,
+  Set<String> keep,
 ) async {
-  final local = {for (final l in await db.select(db.lists).get()) l.id: l};
-  bool wins(StoredList list) {
-    final here = local[list.id];
-    return here == null ||
-        here.updatedAt == here.createdAt ||
-        list.updatedAt.isAfter(here.updatedAt);
-  }
-
   await db.batch((b) {
     // Passed as rows, drift would leave out a limit that was taken away.
     b.insertAllOnConflictUpdate(
       db.lists,
-      lists.where(wins).map((l) => l.toCompanion(false)),
+      lists.where((l) => !keep.contains(l.id)).map((l) => l.toCompanion(false)),
     );
     // A word that is already in its list keeps its place.
     b.insertAll(db.listItems, items, mode: InsertMode.insertOrIgnore);
