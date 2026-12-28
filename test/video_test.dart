@@ -123,8 +123,23 @@ void main() {
     );
   });
 
+  testWidgets('a clip that breaks off says so', (tester) async {
+    await open(tester);
+    player.fail(0);
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+
+    expect(
+      find.textContaining('Das Video lässt sich gerade nicht abspielen.'),
+      findsOneWidget,
+    );
+    expect(player.calls.last, 'dispose');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('controls share one line in a browser', (tester) async {
-    // Desktop browsers draw icon buttons smaller than a speed button.
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await open(tester);
     debugDefaultTargetPlatformOverride = null;

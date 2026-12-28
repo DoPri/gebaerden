@@ -47,6 +47,11 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
     _events[playerId]?.add(VideoEvent(eventType: VideoEventType.completed));
   }
 
+  /// A connection drops halfway through a clip.
+  void fail(int playerId) => _events[playerId]?.addError(
+    PlatformException(code: 'VideoError', message: 'gone'),
+  );
+
   @override
   Future<void> init() async {}
 

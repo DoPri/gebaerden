@@ -130,6 +130,42 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('a clip that breaks off lets its neighbour go on', (
+    tester,
+  ) async {
+    await open(tester);
+    player.fail(1);
+    await settle(tester, steps: 2);
+    expect(find.textContaining('nicht abspielen'), findsOneWidget);
+    player.perPlayer.clear();
+
+    player.finish(0);
+    await settle(tester, steps: 2);
+    expect(player.perPlayer[0], containsAllInOrder(['seekTo:0', 'play']));
+    await drain(tester);
+  });
+
+  testWidgets('a clip that arrives during a restart starts in step', (
+    tester,
+  ) async {
+    await open(tester);
+    player.hold = true;
+    await tester.tap(find.text('Variante 2 von 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Variante 3, Quelle 12'));
+    await settle(tester, steps: 2);
+
+    // Clips on screen start over just as a new one is ready.
+    player
+      ..finish(0)
+      ..finish(1);
+    await tester.pump(const Duration(milliseconds: 60));
+    player.release();
+    await settle(tester, steps: 3);
+    expect(player.perPlayer[2]!.reversed.take(2), ['play', 'seekTo:0']);
+    await drain(tester);
+  });
+
   testWidgets('one speed drives both', (tester) async {
     await open(tester);
     player.calls.clear();

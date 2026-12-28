@@ -31,6 +31,7 @@ class _CompareScreenState extends State<CompareScreen> {
   final _players = <VideoPlayerController?>[null, null];
   final _settled = [false, false];
   var _starting = false;
+  var _arrived = false;
 
   List<ApiVideo> get _videos => _entry?.videos ?? const [];
   List<VideoPlayerController> get _live => [..._players.nonNulls];
@@ -82,7 +83,9 @@ class _CompareScreenState extends State<CompareScreen> {
     setState(() => _players[slot] = player);
     player?.addListener(_onTick);
     _settled[slot] = true;
-    if (!_settled.contains(false)) unawaited(_restart());
+    if (_settled.contains(false)) return;
+    _arrived = true;
+    unawaited(_restart());
   }
 
   // A shorter clip waits on its last frame for a longer one.
@@ -99,10 +102,13 @@ class _CompareScreenState extends State<CompareScreen> {
   Future<void> _restart() async {
     if (_starting) return;
     _starting = true;
-    await Future.wait([for (final p in _live) p.pause()]);
-    await Future.wait([for (final p in _live) p.seekTo(Duration.zero)]);
-    await _loaded();
-    // A clip may have been swapped or closed meanwhile.
+    // Once more for a clip that arrived meanwhile.
+    do {
+      _arrived = false;
+      await Future.wait([for (final p in _live) p.pause()]);
+      await Future.wait([for (final p in _live) p.seekTo(Duration.zero)]);
+      await _loaded();
+    } while (_arrived && mounted);
     if (mounted) await Future.wait([for (final p in _live) p.play()]);
     _starting = false;
   }

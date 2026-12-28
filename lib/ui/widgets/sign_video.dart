@@ -159,7 +159,13 @@ class _SignVideoState extends State<SignVideo> {
 
   void _onTick() {
     final player = _player;
-    if (player == null || !player.value.isInitialized) return;
+    if (player == null) return;
+    if (player.value.hasError) {
+      player.removeListener(_onTick);
+      unawaited(_giveUp(widget.video.id, player, _poster));
+      return;
+    }
+    if (!player.value.isInitialized) return;
 
     final done =
         !player.value.isLooping &&
