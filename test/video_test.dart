@@ -123,6 +123,31 @@ void main() {
     );
   });
 
+  testWidgets('source, licence and origin stand below each other', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      video: const ApiVideo(
+        id: 1,
+        license: 'by-sa/3.0/de',
+        originalHref: 'https://example.org',
+        userName: 'Jemand',
+      ),
+    );
+    final lines = [
+      find.text('Jemand'),
+      find.textContaining('Lizenz:'),
+      find.text('Originalquelle'),
+    ].map(tester.getRect).toList();
+
+    expect(lines.map((line) => line.left).toSet(), hasLength(1));
+    expect(lines[1].top, greaterThanOrEqualTo(lines[0].bottom));
+    expect(lines[2].top, greaterThanOrEqualTo(lines[1].bottom));
+    expect(lines[2].top - lines[1].bottom, lessThan(10));
+    await drain(tester);
+  });
+
   testWidgets('a clip that breaks off says so', (tester) async {
     await open(tester);
     player.fail(0);

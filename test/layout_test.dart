@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/db/database.dart';
@@ -21,6 +22,7 @@ import 'package:gebaerden/transfer/auto_backup.dart';
 import 'package:gebaerden/transfer/backup.dart';
 import 'package:gebaerden/ui/router.dart';
 import 'package:gebaerden/ui/shell.dart';
+import 'package:gebaerden/ui/widgets/pieces.dart';
 import 'package:gebaerden/ui/widgets/section_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +34,21 @@ import 'harness.dart';
 import 'support.dart';
 
 const _word = 'Entschuldigungsschreiben';
+
+/// 48 px for everything but links under a clip, which are wanted that way.
+class _TapTargets extends MinimumTapTargetGuideline {
+  const _TapTargets()
+    : super(
+        size: const Size(minTap, minTap),
+        link: 'https://support.google.com/accessibility/android/answer/7101858',
+      );
+
+  @override
+  bool shouldSkipNode(SemanticsNode node) =>
+      super.shouldSkipNode(node) ||
+      node.label.startsWith('Lizenz: ') ||
+      node.label == 'Originalquelle';
+}
 
 /// Puts every screen on a small phone, on its side and under large type.
 void main() {
@@ -243,7 +260,7 @@ void main() {
           // An overflow fails a test by itself.
           await open(tester, screen);
 
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(const _TapTargets()));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           semantics.dispose();
           await drain(tester);

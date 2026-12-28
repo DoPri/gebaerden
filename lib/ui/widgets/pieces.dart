@@ -341,32 +341,50 @@ class HairLine extends StatelessWidget {
 }
 
 class LinkText extends StatelessWidget {
-  const LinkText({required this.label, required this.url, super.key});
+  const LinkText({
+    required this.label,
+    required this.url,
+    this.dense = false,
+    super.key,
+  });
 
   final String label;
   final String url;
 
+  /// For lines that belong together. They stay below our usual tap height.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: TextStyle(
+        fontSize: 13,
+        color: context.colors.fgMuted,
+        decoration: TextDecoration.underline,
+        decorationColor: context.colors.fgMuted,
+      ),
+    );
+
     return Tappable(
       onTap: () => launchExternal(url),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: minTap, minHeight: minTap),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              color: context.colors.fgMuted,
-              decoration: TextDecoration.underline,
-              decorationColor: context.colors.fgMuted,
+      child: dense
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: text,
+            )
+          : ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: minTap,
+                minHeight: minTap,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: text,
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -569,20 +569,23 @@ class _Credits extends StatelessWidget {
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(video.source, style: small),
-          Wrap(
-            spacing: 16,
-            children: [
-              if (license != null)
-                LinkText(label: 'Lizenz: ${license!.label}', url: license!.url),
-              if (video.originalHref != null)
-                LinkText(label: 'Originalquelle', url: video.originalHref!),
-            ],
-          ),
+          if (license != null)
+            LinkText(
+              label: 'Lizenz: ${license!.label}',
+              url: license!.url,
+              dense: true,
+            ),
+          if (video.originalHref != null)
+            LinkText(
+              label: 'Originalquelle',
+              url: video.originalHref!,
+              dense: true,
+            ),
         ],
       ),
     );
