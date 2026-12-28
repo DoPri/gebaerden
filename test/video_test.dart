@@ -123,6 +123,30 @@ void main() {
     );
   });
 
+  for (final controls in [true, false]) {
+    testWidgets('its note has even space ${controls ? 'with' : 'without'} '
+        'controls', (tester) async {
+      player.broken = true;
+      await open(tester, controls: controls);
+      await settle(tester);
+
+      final note = tester.getRect(find.textContaining('nicht abspielen'));
+      final clip = tester.getRect(find.byType(AspectRatio));
+      final next = controls
+          ? tester.getRect(
+              find
+                  .ancestor(
+                    of: find.byIcon(Icons.fullscreen),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            )
+          : tester.getRect(find.text(sampleVideo.source));
+      expect(next.top - note.bottom, note.top - clip.bottom);
+      await drain(tester);
+    });
+  }
+
   testWidgets('source, licence and origin stand below each other', (
     tester,
   ) async {

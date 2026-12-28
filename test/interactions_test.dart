@@ -107,10 +107,14 @@ void main() {
       await tester.pumpWidget(
         await harness(
           db,
-          SignVideo(
-            db: db,
-            video: const ApiVideo(id: 1, userName: 'Jemand'),
-            label: 'Haus',
+          ListView(
+            children: [
+              SignVideo(
+                db: db,
+                video: const ApiVideo(id: 1, userName: 'Jemand'),
+                label: 'Haus',
+              ),
+            ],
           ),
         ),
       );

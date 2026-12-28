@@ -275,7 +275,13 @@ class _SignVideoState extends State<SignVideo> {
           ),
           if (_broken)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              // Without controls credits follow and bring their own space.
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                widget.controls ? 10 : 0,
+              ),
               child: Text(
                 'Das Video lässt sich gerade nicht abspielen. '
                 'Bitte überprüfe deine Verbindung.',
