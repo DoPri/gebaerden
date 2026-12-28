@@ -202,25 +202,9 @@ class _ListsScreenState extends State<ListsScreen> {
                 runSpacing: 6,
                 children: [
                   for (final topic in topics)
-                    Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      child: Tappable(
-                        onTap: _pulling == null ? () => _pull(topic) : null,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: minTap),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.border),
-                          ),
-                          child: Text(
-                            _pulling == topic.name ? 'Lädt…' : topic.name,
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                      ),
+                    WordChip(
+                      _pulling == topic.name ? 'Lädt…' : topic.name,
+                      onTap: _pulling == null ? () => _pull(topic) : null,
                     ),
                 ],
               ),

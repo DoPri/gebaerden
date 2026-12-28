@@ -64,10 +64,15 @@ void main() {
     expect((await preferredVideo(db, again!))!.id, other.id);
   });
 
-  testWidgets('a topic resolves to real entries', (_) async {
-    final list = await importTopic(db, topics.first);
-    expect(list, isNotNull);
-    expect(await listEntryIds(db, list!.id), isNotEmpty);
+  testWidgets('every word of every topic has a clip', (_) async {
+    for (final topic in topics) {
+      final list = await importTopic(db, topic);
+      expect(
+        await listEntryIds(db, list!.id),
+        hasLength(topic.words.length),
+        reason: topic.name,
+      );
+    }
   });
 
   testWidgets('the alphabet resolves to handshapes with video', (_) async {

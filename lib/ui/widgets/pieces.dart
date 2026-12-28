@@ -316,7 +316,7 @@ class WordChip extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool muted;
 
   @override
