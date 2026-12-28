@@ -199,10 +199,7 @@ void main() {
 
     expect(find.text('Etwa 4.500 Gebärden, rund 900 MB.'), findsOneWidget);
     expect(
-      find.text(
-        'Der Download läuft im Hintergrund weiter. Wird er unterbrochen, geht '
-        'es beim nächsten Öffnen der App weiter.',
-      ),
+      find.text('Der Download läuft im Hintergrund weiter.'),
       findsOneWidget,
     );
     await drain(tester);

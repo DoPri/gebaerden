@@ -117,8 +117,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   const SectionLabel('Pakete'),
                   const SizedBox(height: 6),
                   Text(
-                    'Der Download läuft im Hintergrund weiter. Wird er '
-                    'unterbrochen, geht es beim nächsten Öffnen der App weiter.',
+                    'Der Download läuft im Hintergrund weiter.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
