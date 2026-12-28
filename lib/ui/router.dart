@@ -8,6 +8,7 @@ import '../srs/charset.dart';
 import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'charset_screen.dart';
+import 'compare_screen.dart';
 import 'dictionary_screen.dart';
 import 'difficult_screen.dart';
 import 'entry_screen.dart';
@@ -33,6 +34,12 @@ GoRouter buildRouter(AppDatabase db) {
         path: r'/eintrag/:id(\d+)',
         builder: (_, state) =>
             EntryScreen(db: db, id: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootKey,
+        path: r'/eintrag/:id(\d+)/vergleich',
+        builder: (_, state) =>
+            CompareScreen(db: db, id: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(
         parentNavigatorKey: rootKey,

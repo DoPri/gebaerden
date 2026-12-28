@@ -210,6 +210,7 @@ void main() {
         '/mehr',
         '/offline',
         '/eintrag/1',
+        '/eintrag/1/vergleich',
         '/buchstabe/W',
         'card self',
         'card choice',

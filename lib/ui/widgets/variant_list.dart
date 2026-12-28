@@ -15,6 +15,7 @@ class VariantList extends StatefulWidget {
     required this.selected,
     required this.word,
     required this.onSelect,
+    this.onCompare,
     super.key,
   });
 
@@ -23,6 +24,7 @@ class VariantList extends StatefulWidget {
   final int selected;
   final String word;
   final ValueChanged<int> onSelect;
+  final VoidCallback? onCompare;
 
   @override
   State<VariantList> createState() => _VariantListState();
@@ -76,6 +78,15 @@ class _VariantListState extends State<VariantList> {
             style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
           ),
         ),
+        if (widget.onCompare != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: AppButton(
+              label: 'Varianten vergleichen',
+              icon: Icons.compare_outlined,
+              onPressed: widget.onCompare,
+            ),
+          ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +10,14 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/media/variants.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/platform/notify.dart';
+import 'package:gebaerden/settings.dart';
 import 'package:gebaerden/srs/charset.dart';
+import 'package:gebaerden/theme.dart';
 import 'package:gebaerden/topics.dart';
+import 'package:gebaerden/ui/compare_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 /// Runs on a device against the live API:
 ///   flutter test integration_test
@@ -62,6 +68,94 @@ void main() {
 
     final again = await getEntry(db, row.id);
     expect((await preferredVideo(db, again!))!.id, other.id);
+  });
+
+  group('real clips', () {
+    Future<CachedEntry> variants() async {
+      final hits = await searchWord('Haus');
+      final entry = await fetchEntry(
+        hits.firstWhere((e) => e.text.toLowerCase() == 'haus').id,
+      );
+      return (await cacheEntries(db, [entry!])).single;
+    }
+
+    Future<void> show(WidgetTester tester, Widget child) async {
+      final settings = AppSettings(db);
+      await settings.load();
+      await tester.pumpWidget(
+        SettingsScope(
+          notifier: settings,
+          child: MaterialApp(theme: appTheme(Brightness.light), home: child),
+        ),
+      );
+    }
+
+    /// Lets both clips run and notes where each player is every 20 ms.
+    Future<List<List<int>>> positions(
+      WidgetTester tester,
+      List<VideoPlayerController> Function() players,
+      Duration time,
+    ) async {
+      final seen = <List<int>>[];
+      final watch = Stopwatch()..start();
+      while (watch.elapsed < time) {
+        await tester.pump(const Duration(milliseconds: 20));
+        seen.add([
+          for (final player in players())
+            (await player.position)?.inMilliseconds ?? 0,
+        ]);
+      }
+      return seen;
+    }
+
+    Future<void> until(WidgetTester tester, bool Function() ready) async {
+      for (var i = 0; i < 200 && !ready(); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(ready(), isTrue);
+    }
+
+    testWidgets('two variants run in step and start over together', (
+      tester,
+    ) async {
+      final entry = await variants();
+      await show(tester, CompareScreen(db: db, id: entry.id));
+      List<VideoPlayerController> players() => [
+        for (final view in tester.widgetList<VideoPlayer>(
+          find.byType(VideoPlayer),
+        ))
+          view.controller,
+      ];
+      await until(
+        tester,
+        () =>
+            players().length == 2 && players().every((p) => p.value.isPlaying),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final seen = await positions(
+        tester,
+        players,
+        const Duration(seconds: 15),
+      );
+      final shorter = players()
+          .map((p) => p.value.duration.inMilliseconds)
+          .reduce(min);
+      final apart = [
+        for (final [a, b] in seen)
+          if (a > 300 && b > 300 && max(a, b) < shorter - 100) (a - b).abs(),
+      ];
+      final restarts = [
+        for (var i = 1; i < seen.length; i++)
+          if (seen[i][0] < seen[i - 1][0] - 1000) seen[i],
+      ];
+      debugPrint(
+        'pair: ${apart.length} samples, at most ${apart.reduce(max)} ms '
+        'apart, restarts at $restarts',
+      );
+      expect(apart.reduce(max), lessThan(200));
+      expect(restarts, isNotEmpty);
+    });
   });
 
   testWidgets('every word of every topic has a clip', (_) async {

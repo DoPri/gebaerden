@@ -8,6 +8,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 class FakeVideoPlayer extends VideoPlayerPlatform {
   final opened = <DataSource>[];
   final calls = <String>[];
+  final perPlayer = <int, List<String>>{};
 
   var broken = false;
 
@@ -100,11 +101,15 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   @override
   Future<void> play(int playerId) async {
     calls.add('play');
+    perPlayer.putIfAbsent(playerId, () => []).add('play');
     await starting?.future;
   }
 
   @override
-  Future<void> pause(int playerId) async => calls.add('pause');
+  Future<void> pause(int playerId) async {
+    calls.add('pause');
+    perPlayer.putIfAbsent(playerId, () => []).add('pause');
+  }
 
   @override
   Future<void> setLooping(int playerId, bool looping) async =>
@@ -121,6 +126,9 @@ class FakeVideoPlayer extends VideoPlayerPlatform {
   @override
   Future<void> seekTo(int playerId, Duration position) async {
     calls.add('seekTo:${position.inMilliseconds}');
+    perPlayer
+        .putIfAbsent(playerId, () => [])
+        .add('seekTo:${position.inMilliseconds}');
     _positions[playerId] = position;
   }
 

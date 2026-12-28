@@ -27,6 +27,7 @@ class SignVideo extends StatefulWidget {
     this.loop,
     this.compact = false,
     this.onEnded,
+    this.onPlayer,
     super.key,
   });
 
@@ -37,6 +38,9 @@ class SignVideo extends StatefulWidget {
   final bool? loop;
   final bool compact;
   final VoidCallback? onEnded;
+
+  /// Hands out a player for every clip that opens, and null for a broken one.
+  final ValueChanged<VideoPlayerController?>? onPlayer;
 
   @override
   State<SignVideo> createState() => _SignVideoState();
@@ -121,6 +125,7 @@ class _SignVideoState extends State<SignVideo> {
       _ended = false;
       _broken = false;
     });
+    widget.onPlayer?.call(next);
     await shown?.dispose();
   }
 
@@ -136,6 +141,7 @@ class _SignVideoState extends State<SignVideo> {
       _poster = poster;
       _broken = true;
     });
+    widget.onPlayer?.call(null);
     await old?.dispose();
   }
 
@@ -273,24 +279,24 @@ class _Controls extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _Round(
+              VideoButton(
                 icon: Icons.skip_previous_outlined,
                 label: 'Ein Bild zurück',
                 onTap: player == null ? null : () => onStep!(-_step),
               ),
-              _Round(
+              VideoButton(
                 icon: playing ? Icons.pause : Icons.play_arrow,
                 label: playing ? 'Pause' : 'Abspielen',
                 onTap: player == null
                     ? null
                     : () => playing ? player!.pause() : player!.play(),
               ),
-              _Round(
+              VideoButton(
                 icon: Icons.skip_next_outlined,
                 label: 'Ein Bild vor',
                 onTap: player == null ? null : () => onStep!(_step),
               ),
-              _Round(
+              VideoButton(
                 icon: Icons.fullscreen,
                 label: 'Vollbild',
                 onTap: player == null
@@ -309,13 +315,13 @@ class _Controls extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _Round(
+              VideoButton(
                 icon: Icons.flip,
                 label: 'Spiegeln',
                 active: settings.mirror,
                 onTap: () => settings.set('mirror', !settings.mirror),
               ),
-              _Round(
+              VideoButton(
                 icon: Icons.repeat,
                 label: 'Endlosschleife',
                 active: settings.loop,
@@ -324,7 +330,7 @@ class _Controls extends StatelessWidget {
                   await player?.setLooping(settings.loop);
                 },
               ),
-              _Speed(player: player),
+              SpeedMenu(players: [?player]),
             ],
           ),
         ],
@@ -333,12 +339,13 @@ class _Controls extends StatelessWidget {
   }
 }
 
-class _Round extends StatelessWidget {
-  const _Round({
+class VideoButton extends StatelessWidget {
+  const VideoButton({
     required this.icon,
     required this.label,
     this.onTap,
     this.active = false,
+    super.key,
   });
 
   final IconData icon;
@@ -358,10 +365,10 @@ class _Round extends StatelessWidget {
   }
 }
 
-class _Speed extends StatelessWidget {
-  const _Speed({required this.player});
+class SpeedMenu extends StatelessWidget {
+  const SpeedMenu({required this.players, super.key});
 
-  final VideoPlayerController? player;
+  final List<VideoPlayerController> players;
 
   @override
   Widget build(BuildContext context) {
@@ -374,7 +381,9 @@ class _Speed extends StatelessWidget {
       color: c.surface,
       onSelected: (speed) async {
         await settings.set('speed', speed);
-        await player?.setPlaybackSpeed(speed);
+        for (final player in players) {
+          await player.setPlaybackSpeed(speed);
+        }
       },
       itemBuilder: (context) => [
         for (final speed in _speeds)

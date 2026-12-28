@@ -142,6 +142,7 @@ class _EntryScreenState extends State<EntryScreen> {
                 selected: _chosen,
                 word: entry.word,
                 onSelect: _pick,
+                onCompare: () => context.push('/eintrag/${entry.id}/vergleich'),
               ),
             if (entry.description != null) ...[
               const HairLine(),
