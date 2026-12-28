@@ -20,3 +20,4 @@ Records of decisions that are expensive to reverse or frequently questioned. Eac
 - [0016 The tour sits above the router](0016-tour-above-the-router.md)
 - [0017 One Android job per package](0017-one-job-per-package.md)
 - [0018 Automatic backup is a daily job](0018-backup-in-the-background.md)
+- [0019 Downloads can move to an SD card](0019-downloads-on-an-sd-card.md)

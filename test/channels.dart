@@ -19,6 +19,11 @@ class FakeChannels {
   List<Object?>? kept;
   bool jobsAllowed = true;
 
+  /// What Android says about an SD card, its folder included.
+  String? card;
+  int cardFree = 1 << 30;
+  int free = 1 << 30;
+
   /// Runs while native code is still busy with a stop.
   Future<void> Function()? stopping;
 
@@ -147,6 +152,9 @@ class FakeChannels {
     }
 
     _handle('gg.prinz.gebaerden/downloads', (call) {
+      if (call.method == 'storage') {
+        return {'card': card, 'cardFree': cardFree, 'free': free};
+      }
       final args = call.arguments as Map<Object?, Object?>;
       if (call.method == 'stop') {
         stopped.add('${args['id']}');

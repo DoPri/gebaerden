@@ -2,4 +2,5 @@
 <!-- Same as data_extraction_rules.xml, for Android 11 and below. -->
 <full-backup-content>
     <exclude domain="file" path="media" />
+    <exclude domain="external" path="media" />
 </full-backup-content>

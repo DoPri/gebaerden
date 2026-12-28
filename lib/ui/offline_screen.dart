@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Avoid name collision with Flutter widgets.
 import 'package:drift/drift.dart' hide Column, Table;
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +39,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(downloads.look());
     allLists(widget.db).then((lists) {
       if (mounted) setState(() => _lists = lists);
     });
@@ -106,6 +109,12 @@ class _OfflineScreenState extends State<OfflineScreen> {
                     ),
                 ],
               ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: downloads.place,
+              builder: (context, place, _) => place == null
+                  ? const SizedBox.shrink()
+                  : _Storage(place: place, assets: assets),
             ),
             const HairLine(),
             _Jobs(db: widget.db),
@@ -182,6 +191,130 @@ class _OfflineScreenState extends State<OfflineScreen> {
   }
 }
 
+class _Storage extends StatelessWidget {
+  const _Storage({required this.place, required this.assets});
+
+  final MediaPlace place;
+  final List<StoredAsset> assets;
+
+  Future<void> _choose(BuildContext context, bool onCard) async {
+    if (onCard == place.onCard && !place.stuck) return;
+    if (place.folder == null && !await _withoutCard(context)) return;
+
+    final shortage = await downloads.store(onCard: onCard);
+    if (shortage == null || !context.mounted) return;
+    final where = onCard ? 'Auf der SD-Karte' : 'Im internen Speicher';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$where sind nur ${formatBytes(shortage.free)} von den benötigten '
+          '${formatBytes(shortage.needed)} frei.',
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _withoutCard(BuildContext context) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: context.colors.surface,
+          title: const Text('Ohne SD-Karte weitermachen?'),
+          content: const Text(
+            'Die Downloads auf der SD-Karte gehen dann verloren. Du kannst sie '
+            'später neu herunterladen.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Abbrechen'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Weitermachen'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = assets.fold(0, (sum, a) => sum + a.bytes);
+    final moved = assets
+        .where((a) => a.localPath.startsWith('${place.folder}/'))
+        .fold(0, (sum, a) => sum + a.bytes);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('Speicherort'),
+          const SizedBox(height: 8),
+          ChoiceRow(
+            options: const [(false, 'Interner Speicher'), (true, 'SD-Karte')],
+            value: place.onCard,
+            onChanged: (onCard) => _choose(context, onCard),
+          ),
+          if (place.folder == null)
+            const _Hint(
+              'Die SD-Karte fehlt. Bis du sie wieder einsetzt, werden die '
+              'Videos immer aus dem Internet geladen.',
+            )
+          else if (place.moving) ...[
+            _Hint(
+              'Downloads werden verschoben: ${formatBytes(moved)} von '
+              '${formatBytes(all)}',
+            ),
+            const SizedBox(height: 8),
+            _Bar(value: all > 0 ? moved / all : null),
+          ] else if (place.stuck)
+            const _Hint(
+              'Einige Downloads konnten nicht verschoben werden. Prüfe, ob '
+              'noch Speicherplatz frei ist, und versuche es erneut.',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        height: 1.5,
+        color: context.colors.fgMuted,
+      ),
+    ),
+  );
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.value});
+
+  final double? value;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(999),
+    child: LinearProgressIndicator(
+      value: value,
+      minHeight: 4,
+      backgroundColor: context.colors.surface2,
+    ),
+  );
+}
+
 class _Jobs extends StatelessWidget {
   const _Jobs({required this.db});
 
@@ -256,14 +389,7 @@ class _Jobs extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: job.total > 0 ? job.done / job.total : null,
-                        minHeight: 4,
-                        backgroundColor: c.surface2,
-                      ),
-                    ),
+                    _Bar(value: job.total > 0 ? job.done / job.total : null),
                   ],
                 ),
               ),

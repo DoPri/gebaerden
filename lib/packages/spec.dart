@@ -74,3 +74,25 @@ class EntryPackage extends PackageSpec {
     'text': text,
   };
 }
+
+/// Where downloads are saved, for devices with a choice.
+class MediaPlace {
+  const MediaPlace({
+    required this.onCard,
+    required this.folder,
+    this.moving = false,
+    this.stuck = false,
+  });
+
+  final bool onCard;
+
+  /// Null while a chosen card is out.
+  final String? folder;
+  final bool moving;
+
+  /// Some downloads could not be moved and stay where they were.
+  final bool stuck;
+}
+
+/// Why downloads cannot be moved, in bytes.
+typedef Shortage = ({int needed, int free});

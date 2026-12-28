@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart'
     show FileDownloader;
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api/client.dart';
 import '../platform/notify.dart';
@@ -30,7 +29,7 @@ class JobQueue implements PackageQueue {
       File('${(await PackagePlan.file(id)).path}.log');
 
   @override
-  Future<void> start(Set<String> running) async {
+  Future<void> start(Set<String> running, List<String> folders) async {
     // A kill may have come between a pause and stopping its job.
     await channel.invokeMethod('keep', {'ids': running.toList()});
     // Version 1.0.0 had one plugin job per file, and those outlive an update.
@@ -39,11 +38,14 @@ class JobQueue implements PackageQueue {
     }
     // A job clears up after itself, unless it was last and got killed.
     if (running.isNotEmpty) return;
-    final support = await getApplicationSupportDirectory();
-    final media = Directory('${support.path}/$mediaFolder');
-    if (!media.existsSync()) return;
-    await for (final file in media.list()) {
-      if (file.path.endsWith('.part')) await file.delete();
+    for (final folder in folders) {
+      try {
+        await for (final file in Directory(folder).list()) {
+          if (file.path.endsWith('.part')) await file.delete();
+        }
+      } on FileSystemException {
+        // Not there yet, or on a card that was just pulled out.
+      }
     }
   }
 
@@ -140,7 +142,7 @@ class _Log {
           states[name] = FileState.done;
         case [final name, 'failed']:
           states[name] = FileState.failed;
-        case ['pause' || 'cancel' || 'full']:
+        case ['pause' || 'cancel' || 'full' || 'away']:
           action = line;
       }
     }

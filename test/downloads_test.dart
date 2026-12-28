@@ -118,7 +118,7 @@ void main() {
         id,
         'Hallo',
         files ?? [file(), file(kind: AssetKind.thumbnail)],
-      ).save();
+      ).save('${channels.tempDir.path}/media');
 
   /// Waits for what start() leaves running behind a first screen.
   Future<void> boot() async {

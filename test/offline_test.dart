@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gebaerden/api/client.dart';
 import 'package:gebaerden/db/database.dart';
@@ -256,6 +257,161 @@ void main() {
     expect(file.existsSync(), isFalse);
     expect(await db.select(db.assets).get(), isEmpty);
     expect(await db.select(db.packages).get(), isEmpty);
+    await drain(tester);
+  });
+
+  group('on a device with an SD card', () {
+    late Directory card;
+
+    setUp(() {
+      card = Directory('${channels.tempDir.path}/karte')..createSync();
+      channels.card = card.path;
+    });
+
+    /// Files take real time, a flush most of all.
+    Future<void> until(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+      await settle(tester, steps: 2);
+    }
+
+    bool shows(String text) => find.textContaining(text).evaluate().isNotEmpty;
+
+    Future<void> have({int bytes = 5}) async {
+      final file = File('${channels.tempDir.path}/media/951.mp4')
+        ..createSync(recursive: true);
+      await db
+          .into(db.assets)
+          .insert(
+            StoredAsset(
+              videoId: 951,
+              kind: AssetKind.video,
+              entryId: 1,
+              localPath: file.path,
+              bytes: bytes,
+              downloadedAt: DateTime.now(),
+            ),
+          );
+    }
+
+    testWidgets('downloads move there and back', (tester) async {
+      await have(bytes: 2048);
+      await open(tester);
+      expect(find.text('SPEICHERORT'), findsOneWidget);
+
+      final old = File('${channels.tempDir.path}/media/951.mp4');
+      final moved = File('${card.path}/media/951.mp4');
+      await hit(tester, find.text('SD-Karte'));
+      await until(tester, () => moved.existsSync() && !old.existsSync());
+      expect(moved.existsSync(), isTrue);
+
+      await hit(tester, find.text('Interner Speicher'));
+      await until(tester, () => old.existsSync() && !moved.existsSync());
+      expect(moved.existsSync(), isFalse);
+      await until(tester, () => !downloads.place.value!.moving);
+      await drain(tester);
+    });
+
+    testWidgets('a move shows how far it is', (tester) async {
+      await have(bytes: 2048);
+      await open(tester);
+      (downloads.place as ValueNotifier<MediaPlace?>).value = MediaPlace(
+        onCard: true,
+        folder: '${card.path}/media',
+        moving: true,
+      );
+      await settle(tester, steps: 1);
+      expect(
+        find.text('Downloads werden verschoben: 0 B von 2,0 KB'),
+        findsOneWidget,
+      );
+      await drain(tester);
+    });
+
+    testWidgets('a full one says how much is missing', (tester) async {
+      await have(bytes: 3 << 20);
+      channels.cardFree = 40 << 20;
+      await open(tester);
+
+      await hit(tester, find.text('SD-Karte'));
+      await until(tester, () => shows('benötigten'));
+      expect(
+        find.text(
+          'Auf der SD-Karte sind nur 40 MB von den benötigten 53 MB frei.',
+        ),
+        findsOneWidget,
+      );
+      expect(downloads.place.value!.onCard, isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('a move that got stuck can be tried again', (tester) async {
+      await have();
+      final block = Directory('${card.path}/media/951.mp4.part')
+        ..createSync(recursive: true);
+      await open(tester);
+      await hit(tester, find.text('SD-Karte'));
+      await until(tester, () => shows('Einige Downloads'));
+      expect(
+        find.text(
+          'Einige Downloads konnten nicht verschoben werden. Prüfe, ob noch '
+          'Speicherplatz frei ist, und versuche es erneut.',
+        ),
+        findsOneWidget,
+      );
+
+      block.deleteSync();
+      await hit(tester, find.text('SD-Karte'));
+      final moved = File('${card.path}/media/951.mp4');
+      await until(tester, () => moved.existsSync() && !shows('verschoben'));
+      expect(find.textContaining('verschoben'), findsNothing);
+      expect(moved.existsSync(), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('a missing card is explained and can be given up', (
+      tester,
+    ) async {
+      await db
+          .into(db.settings)
+          .insert(const StoredSetting(key: 'device:card', value: true));
+      channels.card = null;
+      await open(tester);
+      expect(
+        find.text(
+          'Die SD-Karte fehlt. Bis du sie wieder einsetzt, werden die Videos '
+          'immer aus dem Internet geladen.',
+        ),
+        findsOneWidget,
+      );
+
+      await hit(tester, find.text('Interner Speicher'));
+      expect(find.text('Ohne SD-Karte weitermachen?'), findsOneWidget);
+      expect(
+        find.text(
+          'Die Downloads auf der SD-Karte gehen dann verloren. Du kannst sie '
+          'später neu herunterladen.',
+        ),
+        findsOneWidget,
+      );
+      await hit(tester, find.text('Abbrechen'));
+      expect(find.text('SPEICHERORT'), findsOneWidget);
+
+      await hit(tester, find.text('Interner Speicher'));
+      await hit(tester, find.text('Weitermachen'));
+      await until(tester, () => !shows('SPEICHERORT'));
+      expect(find.text('SPEICHERORT'), findsNothing);
+      await drain(tester);
+    });
+  });
+
+  testWidgets('without an SD card there is nothing to choose', (tester) async {
+    await open(tester);
+    expect(find.text('SPEICHERORT'), findsNothing);
     await drain(tester);
   });
 }

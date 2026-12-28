@@ -4,5 +4,6 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="media" />
+        <exclude domain="external" path="media" />
     </cloud-backup>
 </data-extraction-rules>

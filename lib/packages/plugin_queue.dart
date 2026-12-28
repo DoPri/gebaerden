@@ -17,7 +17,7 @@ class PluginQueue implements PackageQueue {
   bool get showsProgress => false;
 
   @override
-  Future<void> start(Set<String> running) async {
+  Future<void> start(Set<String> running, List<String> folders) async {
     // Must listen before resumeFromBackground replays updates.
     _sub = FileDownloader().updates.listen(_onUpdate);
     await FileDownloader().trackTasks();

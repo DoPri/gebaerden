@@ -75,18 +75,14 @@ class PackagePlan {
     if (source.existsSync()) await source.delete();
   }
 
-  Future<void> save() async {
-    final support = await getApplicationSupportDirectory();
+  /// Files end up in [folder].
+  Future<void> save(String folder) async {
     final target = await file(id);
     await target.parent.create(recursive: true);
     // Renamed into place, a killed app must not leave half a plan.
     final draft = File('${target.path}.neu');
     await draft.writeAsString(
-      jsonEncode({
-        'label': label,
-        'folder': '${support.path}/$mediaFolder',
-        'files': files,
-      }),
+      jsonEncode({'label': label, 'folder': folder, 'files': files}),
       flush: true,
     );
     await draft.rename(target.path);
@@ -103,8 +99,9 @@ abstract interface class PackageQueue {
   /// True when a platform shows a notification for running packages itself.
   bool get showsProgress;
 
-  /// Drops what an earlier start left behind for any other package.
-  Future<void> start(Set<String> running);
+  /// Drops what an earlier start left behind for any other package, half a file
+  /// in one of [folders] included.
+  Future<void> start(Set<String> running, List<String> folders);
 
   /// Adds only what is missing. For a new plan, [stop] and [forget] come first.
   Future<void> put(PackagePlan plan, CancelToken run);

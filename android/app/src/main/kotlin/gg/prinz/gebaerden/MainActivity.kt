@@ -3,6 +3,7 @@ package gg.prinz.gebaerden
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.PersistableBundle
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -40,9 +41,22 @@ class MainActivity : FlutterActivity() {
                     PackageJob.keep(applicationContext, call.argument("ids")!!)
                     result.success(null)
                 }
+                "storage" -> result.success(storage())
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun storage(): Map<String, Any?> {
+        val card = getExternalFilesDirs(null).filterNotNull().firstOrNull {
+            Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED &&
+                Environment.isExternalStorageRemovable(it)
+        }
+        return mapOf(
+            "card" to card?.path,
+            "cardFree" to card?.usableSpace,
+            "free" to filesDir.usableSpace,
+        )
     }
 
     // receive_sharing_intent writes to any file name a foreign app reports and

@@ -6,7 +6,6 @@ import 'package:background_downloader/background_downloader.dart'
     show FileDownloader, PermissionStatus, PermissionType;
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api/client.dart';
 import '../api/queries.dart';
@@ -20,6 +19,7 @@ import 'job_queue.dart';
 import 'plugin_queue.dart';
 import 'queue.dart';
 import 'spec.dart';
+import 'storage.dart';
 
 export 'spec.dart';
 
@@ -35,6 +35,9 @@ class Downloads {
 
   final AppDatabase _db;
   final PackageQueue _queue;
+  late final _storage = MediaStorage(_db);
+
+  ValueListenable<MediaPlace?> get place => _storage.place;
   StreamSubscription<String>? _sub;
 
   // Debounce queries across bulk updates.
@@ -58,20 +61,42 @@ class Downloads {
 
     packageActionHandler = _onPackageAction;
 
+    await look();
     await _dropMissing();
-    final open =
-        await (_db.select(_db.packages)..where(
-              (t) =>
-                  t.status.equalsValue(PackageStatus.running) |
-                  t.status.equalsValue(PackageStatus.queued),
-            ))
-            .get();
-    await _queue.start({for (final row in open) row.id});
+    final open = await openPackages(_db);
+    await _queue.start({
+      for (final row in open) row.id,
+    }, await _storage.folders());
     // Planning may need a network and must not hold up a first screen.
     for (final row in open) {
       unawaited(_carryOn(row));
     }
+    unawaited(_storage.gather());
   }
+
+  /// A card may have come or gone.
+  Future<void> look() => _storage.look();
+
+  /// Takes all downloads along, unless that is more than fits.
+  Future<Shortage?> store({required bool onCard}) => _inTurn('', () async {
+    try {
+      final shortage = await _storage.choose(onCard: onCard);
+      if (shortage != null) return shortage;
+    } on NoCard {
+      return null;
+    }
+    await _dropMissing();
+    for (final row in await openPackages(_db)) {
+      _release(row.id);
+      await _inTurn(row.id, () => _halt(row.id));
+    }
+    // Paused or started again in between, a package is not ours to carry on.
+    for (final row in await openPackages(_db)) {
+      if (!_runs.containsKey(row.id)) unawaited(_carryOn(row));
+    }
+    unawaited(_storage.gather());
+    return null;
+  });
 
   // Dart was gone, so whatever was not handed over by then is still open.
   Future<void> _carryOn(StoredPackage row) async {
@@ -87,9 +112,12 @@ class Downloads {
       if (!_plans.containsKey(id)) return;
       await _inTurn(id, () async {
         run.throwIfCancelled();
+        await plan.save(await _storage.folder());
         await _setStatus(id, PackageStatus.running);
         await _queue.put(plan, run);
       });
+    } on NoCard {
+      if (!run.isCancelled) await _giveUp(id, _cardMissing);
       // Without a job nothing would ever move, so offer a button instead.
     } on Object {
       if (!run.isCancelled) await _setStatus(id, PackageStatus.queued);
@@ -148,6 +176,7 @@ class Downloads {
     packageActionHandler = null;
     await _rows?.cancel();
     await _sub?.cancel();
+    await _storage.halt();
     await _queue.dispose();
   }
 
@@ -191,13 +220,15 @@ class Downloads {
   /// Writes down what arrived since its last look.
   Future<Map<String, FileState>> _collect(_Progress progress) async {
     final states = await _queue.states(progress.plan.id);
-    final folder = await _mediaPath();
+    final folders = await _storage.folders();
     final fresh = <StoredAsset>[];
     for (final file in progress.plan.files) {
       if (states[file.name] != FileState.done) continue;
       if (!progress.recorded.add(file.name)) continue;
-      final source = File('$folder/${file.name}');
-      if (!source.existsSync()) continue;
+      final source = [
+        for (final folder in folders) File('$folder/${file.name}'),
+      ].where((found) => found.existsSync()).firstOrNull;
+      if (source == null) continue;
       fresh.add(
         StoredAsset(
           videoId: file.videoId,
@@ -224,9 +255,6 @@ class Downloads {
     progress.bytes += fresh.fold(0, (sum, asset) => sum + asset.bytes);
     return states;
   }
-
-  Future<String> _mediaPath() async =>
-      '${(await getApplicationSupportDirectory()).path}/$mediaFolder';
 
   Future<void> _refreshRow(String id) async {
     final progress = await _progress(id);
@@ -378,28 +406,38 @@ class Downloads {
         );
 
     try {
+      await _storage.folder();
       final files = await _files(await _resolve(spec, run));
       final plan = PackagePlan(spec.id, spec.label, files);
       await _inTurn(spec.id, () => _handOver(plan, run));
     } on Cancelled {
       return;
       // Catch Error (e.g. JSON cast failures) to prevent stuck queued status.
-    } on Object {
+    } on Object catch (error) {
       if (run.isCancelled) return;
-      await (_db.update(
-        _db.packages,
-      )..where((t) => t.id.equals(spec.id))).write(
-        PackagesCompanion(
-          status: const Value(PackageStatus.error),
-          error: const Value(
-            'Das hat nicht funktioniert. Bitte überprüfe deine Verbindung '
-            'und versuche es noch einmal.',
-          ),
-          updatedAt: Value(DateTime.now()),
-        ),
+      await _fail(
+        spec.id,
+        error is NoCard
+            ? _cardMissing
+            : 'Das hat nicht funktioniert. Bitte überprüfe deine Verbindung '
+                  'und versuche es noch einmal.',
       );
     }
   }
+
+  static const _cardMissing =
+      'Die SD-Karte fehlt. Setze sie wieder ein oder wähle den internen '
+      'Speicher.';
+
+  Future<void> _fail(String id, String reason, {int? done}) =>
+      (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
+        PackagesCompanion(
+          status: const Value(PackageStatus.error),
+          done: Value.absentIfNull(done),
+          error: Value(reason),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 
   // Plan, log and job of a package belong together, so whoever changes them
   // waits for any change before. Its errors are its own.
@@ -416,7 +454,7 @@ class Downloads {
     await _stop(plan.id);
     final empty = plan.files.isEmpty;
     if (!empty) {
-      await plan.save();
+      await plan.save(await _storage.folder());
       _plans[plan.id] = _Progress(plan);
     }
     run.throwIfCancelled();
@@ -432,11 +470,16 @@ class Downloads {
     if (!empty) await _queue.put(plan, run);
   }
 
-  Future<_Progress?> _stop(String id) async {
+  Future<_Progress?> _halt(String id) async {
     await _queue.stop(id);
     // What arrived up to now stays on this device and has to be known.
     final progress = await _progress(id);
     if (progress != null) await _collect(progress);
+    return progress;
+  }
+
+  Future<_Progress?> _stop(String id) async {
+    final progress = await _halt(id);
     await _forget(id);
     return progress;
   }
@@ -452,7 +495,12 @@ class Downloads {
       'pause' => pausePackage(group),
       'resume' => resumeById(group),
       'cancel' => cancelPackage(group),
-      'full' => _outOfSpace(group),
+      'full' => _giveUp(
+        group,
+        'Dein Speicherplatz ist voll. Bitte gib Speicherplatz frei und '
+        'setze den Download dann fort.',
+      ),
+      'away' => _giveUp(group, _cardMissing),
       _ => Future<void>.value(),
     });
   }
@@ -473,21 +521,11 @@ class Downloads {
         );
   }
 
-  Future<void> _outOfSpace(String id) async {
+  Future<void> _giveUp(String id, String reason) async {
     _release(id);
     final progress = await _inTurn(id, () => _stop(id));
     if (_runs.containsKey(id)) return;
-    await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
-      PackagesCompanion(
-        status: const Value(PackageStatus.error),
-        done: Value.absentIfNull(progress?.recorded.length),
-        error: const Value(
-          'Dein Speicherplatz ist voll. Bitte gib Speicherplatz frei und '
-          'setze den Download dann fort.',
-        ),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+    await _fail(id, reason, done: progress?.recorded.length);
   }
 
   Future<void> resumeById(String id) async {
@@ -509,7 +547,9 @@ class Downloads {
   }
 
   Future<void> reconcile() async {
+    await look();
     await _dropMissing();
+    unawaited(_storage.gather());
     final running = await (_db.select(
       _db.packages,
     )..where((t) => t.status.equalsValue(PackageStatus.running))).get();
@@ -520,17 +560,24 @@ class Downloads {
 
   // Purge records if files were deleted externally.
   Future<void> _dropMissing() async {
-    final assets = await _db.select(_db.assets).get();
-    final gone = assets.where((a) => !File(a.localPath).existsSync()).toList();
+    final gone = await _storage.gone();
     if (gone.isEmpty) return;
     await _db.batch((b) {
       for (final asset in gone) {
-        b.delete(_db.assets, asset);
+        // Moved in between, its row names another path.
+        b.deleteWhere(
+          _db.assets,
+          (t) =>
+              t.videoId.equals(asset.videoId) &
+              t.kind.equalsValue(asset.kind) &
+              t.localPath.equals(asset.localPath),
+        );
       }
     });
   }
 
-  Future<void> removeDownloads(List<int> entryIds) async {
+  // In one transaction, or a file on its way to another place would stay there.
+  Future<void> removeDownloads(List<int> entryIds) => _db.transaction(() async {
     final assets = await (_db.select(
       _db.assets,
     )..where((t) => t.entryId.isIn(entryIds))).get();
@@ -540,7 +587,7 @@ class Downloads {
       if (file.existsSync()) file.deleteSync();
     }
     await (_db.delete(_db.assets)..where((t) => t.entryId.isIn(entryIds))).go();
-  }
+  });
 
   Future<bool> isDownloaded(int entryId) async {
     final rows = await (_db.select(

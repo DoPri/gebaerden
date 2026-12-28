@@ -60,7 +60,10 @@ void main() {
       expect(manifest, contains('android:$attribute="@xml/$file"'));
       expect(
         File('android/app/src/main/res/xml/$file.xml').readAsStringSync(),
-        contains('<exclude domain="file" path="$mediaFolder" />'),
+        stringContainsInOrder([
+          for (final domain in ['file', 'external'])
+            '<exclude domain="$domain" path="$mediaFolder" />',
+        ]),
       );
     }
   });

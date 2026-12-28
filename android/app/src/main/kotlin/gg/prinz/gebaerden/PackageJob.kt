@@ -138,7 +138,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
 
     // No network or no server, which says nothing about any file.
     @Volatile private var offline = false
-    @Volatile private var full = false
+    @Volatile private var stuck = false
     private val unanswered = ConcurrentLinkedQueue<File>()
     private val silence = AtomicInteger()
 
@@ -177,11 +177,14 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             if (halted) return
             halted = true
         }
-        PackageJob.over(this, again = offline && !full)
+        PackageJob.over(this, again = offline && !stuck)
     }
 
     private fun fetchAll(plan: JSONObject) {
-        val folder = File(plan.getString("folder")).apply { mkdirs() }
+        // Only Android itself may create this app's folder on an SD card.
+        service.getExternalFilesDirs(null)
+        val folder = File(plan.getString("folder"))
+        if (!folder.isDirectory && !folder.mkdirs()) return giveUp("away")
         val settled = HashSet<String>()
         if (log.exists()) {
             log.forEachLine {
@@ -202,7 +205,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         }
         pool.shutdown()
         runCatching { pool.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS) }
-        if (!offline && !full) unanswered.forEach { settle(it, null, false) }
+        if (!offline && !stuck) unanswered.forEach { settle(it, null, false) }
     }
 
     // A halted run may still be reading, so a new one needs parts of its own.
@@ -210,8 +213,13 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
     private val partSuffix = "$parts${System.nanoTime()}.part"
 
     private fun fetch(target: File, url: String) {
-        if (halted || offline || full) return
+        if (halted || offline || stuck) return
         if (target.exists()) return settle(target, null, true)
+
+        // An SD card that fills up cuts files short without any error.
+        val onCard = !target.path.startsWith(service.filesDir.path)
+        val spare = if (onCard) CARD_RESERVE else SPARE_BYTES
+        if (onCard) obstacle(target, spare)?.let { return giveUp(it) }
 
         val part = File(target.path + partSuffix)
         for (attempt in 0 until ATTEMPTS) {
@@ -222,10 +230,10 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             } catch (_: IOException) {
                 part.delete()
                 if (halted) return
-                // Neither another try nor another file makes room.
-                if (target.parentFile!!.usableSpace < SPARE_BYTES) return noRoom()
+                // Neither another try nor another file helps.
+                obstacle(target, spare)?.let { return giveUp(it) }
                 if (!online()) offline = true
-                if (offline || full) return
+                if (offline || stuck) return
                 try {
                     Thread.sleep(1000L shl attempt)
                 } catch (_: InterruptedException) {
@@ -242,6 +250,12 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         if (silence.incrementAndGet() >= PATIENCE) offline = true
     }
 
+    private fun obstacle(target: File, spare: Long) = when {
+        !target.parentFile!!.isDirectory -> "away"
+        target.parentFile!!.usableSpace < spare -> "full"
+        else -> null
+    }
+
     /** False when a server will not change its mind. */
     private fun load(url: String, part: File): Boolean {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -254,7 +268,13 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
             throw IOException("HTTP $code")
         }
         // Read to its end, a connection then serves another file.
-        connection.inputStream.use { input -> part.outputStream().use(input::copyTo) }
+        connection.inputStream.use { input ->
+            part.outputStream().use { output ->
+                input.copyTo(output)
+                // Without this neither errors nor free space of an SD card are known.
+                output.fd.sync()
+            }
+        }
         return true
     }
 
@@ -280,8 +300,8 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
     }
 
     /** Ends this run. DGS Lernen says so and offers to go on. */
-    private fun noRoom() = synchronized(lock) {
-        if (!halted && !full) full = note("full")
+    private fun giveUp(reason: String) = synchronized(lock) {
+        if (!halted && !stuck) stuck = note(reason)
     }
 
     /** False without room for a line. This run then ends and tries again later. */
@@ -331,5 +351,6 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         const val PATIENCE = 8
         const val TIMEOUT = 30_000
         const val SPARE_BYTES = 5_000_000L
+        const val CARD_RESERVE = 20_000_000L
     }
 }

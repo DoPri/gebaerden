@@ -106,7 +106,7 @@ void main() {
           entryId: 1,
           url: 'https://example.invalid/951',
         ),
-    ]).save();
+    ]).save('${channels.tempDir.path}/media');
   }
 
   test('a package goes to Android in one piece', () async {
