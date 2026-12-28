@@ -1,6 +1,6 @@
 Learn German Sign Language with videos, a dictionary, and a vocabulary trainer. DGS Lernen is a minimalist, ad-free, and open source app for German Sign Language (Deutsche Gebärdensprache, DGS). The sign videos are sourced from the open dictionary SignDict.
 
-No account, no subscription, no ads, no trackers. Your progress stays on your device, and can be exported to a file and moved to another device at any time.
+No account, no subscription, no ads, no trackers. Your progress stays on your device, and can be exported and moved to another device at any time. If you like, DGS Lernen backs up your progress automatically once a day.
 
 <b>Who this app is for</b>
 Beginners learning sign language for the first time. Start with fingerspelling, pick a topic list such as greetings or family, and leave the scheduling to the trainer.
@@ -12,19 +12,19 @@ Deaf, hard of hearing, and late-deafened people and the people around them, look
 Anyone learning signs out of interest, on the train, or with no internet connection at all.
 
 <b>German Sign Language dictionary</b>
-Search thousands of signs, browse alphabetically, explore related words, or pull up a random sign. Many words have regional variants. You can view all of them and choose which ones you want to learn.
+Search thousands of signs, browse alphabetically, explore related words, or pull up a random sign. Many words have regional variants. You can view all of them, compare two side by side, and choose which ones you want to learn.
 
 <b>Videos at your pace</b>
-Slow motion down to 0.25x, continuous looping, mirroring for left-handed signers, and frame-by-frame control. Rights holder and license information are shown under every video.
+Slow motion down to 0.25x, looping for a whole video or just a section, mirroring for left-handed signers, and frame-by-frame control. Rights holder and license information are shown under every video.
 
 <b>Vocabulary trainer</b>
-Spaced repetition using FSRS, the same algorithm Anki uses. Three question types: self-rating, multiple choice, or free typing. You choose the direction: sign to word, word to sign, or a mix of both. Set daily limits for new cards and reviews, and track your progress with statistics on your current streak, cards learned, and upcoming reviews.
+Spaced repetition using FSRS, the same algorithm Anki uses. Three question types: self-rating, multiple choice, or free typing. You choose the direction: sign to word, word to sign, or a mix of both. Set daily limits and follow your progress with statistics and a calendar for each year. Difficult signs are collected in one place, and before class you can practice a list freely without changing your schedule. Keep memory aids as notes.
 
 <b>Fingerspelling and numbers</b>
 Every handshape from A to Z including umlauts, plus the numbers 0 to 20. In spelling mode, the app spells a word character by character, and you type what you read. Fingerspelling can be practiced independently from the main vocabulary.
 
 <b>Your own lists</b>
-Starter topics: greetings, family, colors, food and drink, time, weekdays, feelings, and getting around. Create your own custom lists, or use the "already know" list to remove mastered words from the trainer.
+Ready-made topics from greetings, family, and colors to day care, school, doctor's office, care, and emergencies. Create your own custom lists, or use the "already know" list to remove mastered words from the trainer.
 
 <b>Reminders</b>
 Set a custom reminder for each list, on any weekdays and around any time you like.
