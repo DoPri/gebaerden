@@ -180,7 +180,10 @@ void main() {
       await settle(tester, steps: 40);
 
       expect(
-        find.text('Das hat nicht funktioniert. Prüfe bitte deine Verbindung.'),
+        find.text(
+          'Das hat nicht funktioniert. '
+          'Bitte überprüfe deine Verbindung.',
+        ),
         findsOneWidget,
       );
     });

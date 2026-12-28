@@ -128,7 +128,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Die Sicherung ist beschädigt. Es wurde nichts importiert.'),
+        find.text(
+          'Die Sicherung ist beschädigt. Es wurde nichts importiert. '
+          'Versuche es mit einer anderen Datei.',
+        ),
         findsOneWidget,
       );
       expect(await db.select(db.cards).get(), isEmpty);

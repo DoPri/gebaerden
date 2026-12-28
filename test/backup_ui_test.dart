@@ -201,7 +201,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Die Sicherung konnte nicht gelesen werden.'),
+      find.text(
+        'Die Sicherung konnte nicht gelesen werden. '
+        'Versuche es mit einer anderen Datei.',
+      ),
       findsOneWidget,
     );
     await drain(tester);

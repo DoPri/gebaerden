@@ -485,6 +485,10 @@ class _OfflineLink extends StatelessWidget {
   }
 }
 
+const _unreadable =
+    'Die Sicherung konnte nicht gelesen werden. '
+    'Versuche es mit einer anderen Datei.';
+
 String _imported(ImportSummary summary) {
   final parts = [
     if (summary.cards > 0) count(summary.cards, 'Karte', 'Karten'),
@@ -558,7 +562,7 @@ class _BackupState extends State<_Backup> {
       return;
     } on Exception {
       if (mounted) {
-        setState(() => _note = 'Die Sicherung konnte nicht gelesen werden.');
+        setState(() => _note = _unreadable);
       }
       return;
     }
@@ -600,7 +604,7 @@ class _BackupState extends State<_Backup> {
       if (mounted) setState(() => _note = e.message);
     } on Exception {
       if (mounted) {
-        setState(() => _note = 'Die Sicherung konnte nicht gelesen werden.');
+        setState(() => _note = _unreadable);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

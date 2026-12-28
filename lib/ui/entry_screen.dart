@@ -121,7 +121,8 @@ class _EntryScreenState extends State<EntryScreen> {
       ],
       body: switch (entry) {
         null when _failed => const Note(
-          'Die Gebärde konnte nicht geladen werden.',
+          'Die Gebärde konnte nicht geladen werden. '
+          'Bitte überprüfe deine Verbindung.',
           problem: true,
         ),
         null => const SizedBox.shrink(),

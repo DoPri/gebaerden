@@ -191,7 +191,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
               onPick: (letter) => context.push('/buchstabe/$letter'),
             ),
             _ when _failed && rows.isEmpty => const Note(
-              'Die Suche hat nicht funktioniert. Prüfe bitte deine Verbindung.',
+              'Die Suche hat nicht funktioniert. '
+              'Bitte überprüfe deine Verbindung.',
               problem: true,
             ),
             _ when rows.isEmpty && !_busy => Note(
@@ -433,7 +434,8 @@ class _NewestScreenState extends State<NewestScreen> {
         ),
         _ when _busy => const Note('Lädt…'),
         _ when _failed => const Note(
-          'Das hat nicht funktioniert. Prüfe bitte deine Verbindung.',
+          'Das hat nicht funktioniert. '
+          'Bitte überprüfe deine Verbindung.',
           problem: true,
         ),
         _ => const Note('Nichts gefunden.'),

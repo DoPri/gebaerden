@@ -87,7 +87,8 @@ class _ListsScreenState extends State<ListsScreen> {
       if (mounted) {
         await _tell(
           context,
-          'Das Thema konnte nicht geladen werden. Prüfe bitte deine Verbindung.',
+          'Das Thema konnte nicht geladen werden. '
+          'Bitte überprüfe deine Verbindung.',
         );
       }
     } finally {
@@ -111,7 +112,7 @@ class _ListsScreenState extends State<ListsScreen> {
       text = await readText(file);
     } on Exception {
       if (mounted) {
-        await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+        await _tell(context, _unreadable);
       }
       return;
     }
@@ -222,6 +223,10 @@ class _ListsScreenState extends State<ListsScreen> {
   }
 }
 
+const _unreadable =
+    'Die Datei konnte nicht gelesen werden. '
+    'Lass sie dir bitte noch einmal schicken.';
+
 Future<void> receiveListFile(
   BuildContext context,
   AppDatabase db,
@@ -281,7 +286,7 @@ Future<void> openSharedPath(
     text = await readText(XFile(path));
   } on Exception {
     if (context.mounted) {
-      await _tell(context, 'Die Datei konnte nicht gelesen werden.');
+      await _tell(context, _unreadable);
     }
     return;
   }

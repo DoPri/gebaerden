@@ -132,8 +132,10 @@ Map<String, dynamic> _parse(String text) {
   return raw;
 }
 
-BackupError _damaged() =>
-    BackupError('Die Sicherung ist beschädigt. Es wurde nichts importiert.');
+BackupError _damaged() => BackupError(
+  'Die Sicherung ist beschädigt. Es wurde nichts importiert. '
+  'Versuche es mit einer anderen Datei.',
+);
 
 List<Object?> _list(Map<String, dynamic> backup, String key) {
   final raw = backup[key] ?? const <Object?>[];

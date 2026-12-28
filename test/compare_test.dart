@@ -243,7 +243,10 @@ void main() {
     await tester.pumpWidget(await routed(db, router));
     router.push('/eintrag/99/vergleich').ignore();
     await settle(tester, steps: 20);
-    expect(find.textContaining('konnte nicht geladen werden'), findsOneWidget);
+    expect(
+      find.textContaining('Bitte überprüfe deine Verbindung.'),
+      findsOneWidget,
+    );
     await drain(tester);
   });
 }

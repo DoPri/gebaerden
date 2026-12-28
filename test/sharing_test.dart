@@ -224,7 +224,10 @@ void main() {
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(
-        find.text('Die Datei konnte nicht gelesen werden.'),
+        find.text(
+          'Die Datei konnte nicht gelesen werden. '
+          'Lass sie dir bitte noch einmal schicken.',
+        ),
         findsOneWidget,
       );
       await drain(tester);
