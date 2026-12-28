@@ -148,39 +148,22 @@ void main() {
     expect((await fresh.select(fresh.cards).get()).single.due, before.due);
   });
 
-  test('merging keeps the card with more reps', () async {
+  test('merging keeps whichever card was practised last', () async {
     await seed(db);
-    final text = await exportBackup(db);
+    var often = (await db.select(db.cards).get()).single;
+    often = await gradeCard(db, often, f.Rating.good);
+    await gradeCard(db, often, f.Rating.good);
+    final earlier = await exportBackup(db);
 
     final other = testDb();
     addTearDown(other.close);
-    await cacheEntries(other, [
-      sampleEntry(id: 1, text: 'Hallo', currentVideo: sampleVideo),
-    ]);
-    var card = await getOrCreateCard(other, 1, Direction.recognition);
-    card = await gradeCard(other, card, f.Rating.good);
-    await gradeCard(other, card, f.Rating.good);
+    await seed(other);
+    final later = await exportBackup(other);
 
-    await importBackup(other, text, ImportMode.merge);
-    expect((await other.select(other.cards).get()).single.reps, 2);
-  });
-
-  test('merging keeps the incoming card when it is further along', () async {
-    await seed(db);
-    var card = (await db.select(db.cards).get()).single;
-    card = await gradeCard(db, card, f.Rating.good);
-    final text = await exportBackup(db);
-
-    final other = testDb();
-    addTearDown(other.close);
-    await cacheEntries(other, [
-      sampleEntry(id: 1, text: 'Hallo', currentVideo: sampleVideo),
-    ]);
-    final behind = await getOrCreateCard(other, 1, Direction.recognition);
-    await gradeCard(other, behind, f.Rating.good);
-
-    await importBackup(other, text, ImportMode.merge);
-    expect((await other.select(other.cards).get()).single.reps, 2);
+    await importBackup(other, earlier, ImportMode.merge);
+    expect((await other.select(other.cards).get()).single.reps, 1);
+    await importBackup(db, later, ImportMode.merge);
+    expect((await db.select(db.cards).get()).single.reps, 1);
   });
 
   test('merging adds no duplicate reviews', () async {

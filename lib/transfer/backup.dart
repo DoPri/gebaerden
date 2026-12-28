@@ -340,11 +340,9 @@ Future<void> _mergeCards(
     incoming.where((card) {
       final here = local[card.id];
       if (here == null) return true;
-      // More reps wins; tie goes to later review.
-      if (card.reps != here.reps) return card.reps > here.reps;
       final a = card.lastReview?.millisecondsSinceEpoch ?? 0;
       final b = here.lastReview?.millisecondsSinceEpoch ?? 0;
-      return a > b;
+      return a == b ? card.reps > here.reps : a > b;
     }),
   );
 }
