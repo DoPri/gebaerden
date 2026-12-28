@@ -91,6 +91,17 @@ void main() {
             reps: 1,
           ),
         );
+    final forgotten = await getOrCreateCard(db, 2, Direction.production);
+    await db
+        .into(db.cards)
+        .insertOnConflictUpdate(
+          forgotten.copyWith(
+            stability: const Value(1),
+            difficulty: const Value(9),
+            lapses: leechLapses,
+            suspended: true,
+          ),
+        );
     await db
         .into(db.packages)
         .insert(
@@ -193,6 +204,7 @@ void main() {
         '/listen',
         '/listen/LISTE',
         '/listen/LISTE/ueben',
+        '/schwierig',
         '/mehr',
         '/offline',
         '/eintrag/1',

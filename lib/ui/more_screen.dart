@@ -127,7 +127,8 @@ class _MoreScreenState extends State<MoreScreen> with LiveReload<MoreScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Wörter, die du achtmal vergessen hast, überspringt der Trainer.',
+          'Wörter, die du achtmal vergessen hast, werden pausiert. Du findest '
+          'sie unter Lernen bei „Schwierige Gebärden“.',
           style: TextStyle(fontSize: 12, height: 1.5, color: c.fgMuted),
         ),
         const SizedBox(height: 16),

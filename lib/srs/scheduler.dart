@@ -15,8 +15,10 @@ final _random = Random();
 
 const grades = [f.Rating.again, f.Rating.hard, f.Rating.good, f.Rating.easy];
 
-// Threshold above which failing cards are suspended as leeches.
+// Every so many lapses a card is suspended as a leech.
 const leechLapses = 8;
+
+const difficultLapses = 3;
 
 String cardId(int entryId, Direction direction) => '$entryId:${direction.name}';
 
@@ -55,6 +57,7 @@ StoredCard _merge(
   f.Card next, {
   required int reps,
   required int lapses,
+  required bool suspended,
 }) => card.copyWith(
   state: next.state.value,
   step: Value(next.step),
@@ -64,7 +67,7 @@ StoredCard _merge(
   lastReview: Value(next.lastReview?.toLocal()),
   reps: reps,
   lapses: lapses,
-  suspended: lapses >= leechLapses,
+  suspended: suspended,
 );
 
 Future<StoredCard> getOrCreateCard(
@@ -182,11 +185,14 @@ Future<StoredCard> gradeCard(
       rating == f.Rating.again &&
       !isNew(card) &&
       card.state == f.State.review.value;
+  final lapses = card.lapses + (lapsed ? 1 : 0);
   final updated = _merge(
     card,
     result.card,
     reps: card.reps + 1,
-    lapses: card.lapses + (lapsed ? 1 : 0),
+    lapses: lapses,
+    // A resumed card keeps its count and only a new lapse can suspend it again.
+    suspended: card.suspended || (lapsed && lapses % leechLapses == 0),
   );
 
   await db.transaction(() async {
@@ -205,6 +211,25 @@ Future<StoredCard> gradeCard(
   });
   return updated;
 }
+
+/// Cards that were forgotten often, worst first. Known words stay out.
+Future<List<StoredCard>> difficultCards(AppDatabase db) async {
+  final known = (await listEntryIds(db, knownList)).toSet();
+  final cards =
+      await (db.select(db.cards)
+            ..where((t) => t.lapses.isBiggerOrEqualValue(difficultLapses))
+            ..orderBy([
+              (t) => OrderingTerm.desc(t.lapses),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+          .get();
+  return cards.where((c) => !known.contains(c.entryId)).toList();
+}
+
+Future<void> resumeCards(AppDatabase db, int entryId) =>
+    (db.update(db.cards)..where((t) => t.entryId.equals(entryId))).write(
+      const CardsCompanion(suspended: Value(false)),
+    );
 
 /// Review logs store prior card snapshots because dart-fsrs lacks undo support.
 Future<StoredCard?> undoLast(AppDatabase db) async {

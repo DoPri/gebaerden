@@ -436,6 +436,8 @@ class _LearnScreenState extends State<LearnScreen>
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        const _Link(label: 'Schwierige Gebärden', to: '/schwierig'),
       ],
     );
   }

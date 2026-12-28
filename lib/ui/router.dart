@@ -9,6 +9,7 @@ import '../srs/scheduler.dart';
 import '../theme.dart';
 import 'charset_screen.dart';
 import 'dictionary_screen.dart';
+import 'difficult_screen.dart';
 import 'entry_screen.dart';
 import 'learn_screen.dart';
 import 'lists_screen.dart';
@@ -59,6 +60,17 @@ GoRouter buildRouter(AppDatabase db) {
                 newCard(id, direction, DateTime.now()),
           ],
         ),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootKey,
+        path: '/schwierig',
+        builder: (_, _) => DifficultScreen(db: db),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootKey,
+        path: '/schwierig/ueben',
+        builder: (_, _) =>
+            PracticeScreen(db: db, deal: (_) => difficultCards(db)),
       ),
       GoRoute(
         parentNavigatorKey: rootKey,
