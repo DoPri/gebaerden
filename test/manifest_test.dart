@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gebaerden/packages/queue.dart';
 
 /// Verifies required Android manifest entries for plugins not validated at build time.
 void main() {
@@ -47,8 +48,21 @@ void main() {
     expect(activity, contains('File(cacheDir, "geteilt.dgsliste")'));
   });
 
-  test('progress is not copied into a cloud', () {
-    expect(manifest, contains('android:allowBackup="false"'));
+  test('Android may back up progress', () {
+    expect(manifest, isNot(contains('allowBackup="false"')));
+  });
+
+  test('a backup leaves out videos, which would exceed its limit', () {
+    for (final (attribute, file) in [
+      ('dataExtractionRules', 'data_extraction_rules'),
+      ('fullBackupContent', 'backup_rules'),
+    ]) {
+      expect(manifest, contains('android:$attribute="@xml/$file"'));
+      expect(
+        File('android/app/src/main/res/xml/$file.xml').readAsStringSync(),
+        contains('<exclude domain="file" path="$mediaFolder" />'),
+      );
+    }
   });
 
   test('the downloads may reach the net', () {
