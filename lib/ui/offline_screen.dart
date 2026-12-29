@@ -198,8 +198,9 @@ class _Storage extends StatelessWidget {
   final List<StoredAsset> assets;
 
   Future<void> _choose(BuildContext context, bool onCard) async {
-    if (onCard == place.onCard && !place.stuck) return;
-    if (place.folder == null && !await _withoutCard(context)) return;
+    final out = place.folder == null || place.waiting;
+    if (out ? onCard : onCard == place.onCard && !place.stuck) return;
+    if (out && !await _withoutCard(context)) return;
 
     final shortage = await downloads.store(onCard: onCard);
     if (shortage == null || !context.mounted) return;
@@ -269,7 +270,13 @@ class _Storage extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _Bar(value: all > 0 ? moved / all : null),
-          ] else if (place.stuck)
+          ] else if (place.waiting)
+            const _Hint(
+              'Die SD-Karte fehlt. Setze sie wieder ein, damit die übrigen '
+              'Downloads verschoben werden können. Wenn du sie nicht mehr '
+              'hast, tippe auf „Interner Speicher“.',
+            )
+          else if (place.stuck)
             const _Hint(
               'Einige Downloads konnten nicht verschoben werden. Prüfe, ob '
               'noch Speicherplatz frei ist, und versuche es erneut.',

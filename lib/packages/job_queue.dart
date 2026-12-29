@@ -35,6 +35,14 @@ class JobQueue implements PackageQueue {
     // Version 1.0.0 had one plugin job per file, and those outlive an update.
     for (final id in running) {
       await FileDownloader().reset(group: id);
+      final log = await _open(id);
+      await log.read();
+      // That card may be back by now, so whoever carries on looks again.
+      if (log.action == 'away') {
+        log.action = null;
+      } else {
+        _logs.remove(id);
+      }
     }
     // A job clears up after itself, unless it was last and got killed.
     if (running.isNotEmpty) return;

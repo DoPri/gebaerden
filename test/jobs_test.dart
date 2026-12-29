@@ -3,7 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart'
-    show ApplyInterceptor, BatchedStatements, QueryExecutor, QueryInterceptor;
+    show
+        ApplyInterceptor,
+        BatchedStatements,
+        QueryExecutor,
+        QueryInterceptor,
+        Value;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -257,6 +262,16 @@ void main() {
       expect(channels.jobs, isEmpty);
       expect((await package()).status, PackageStatus.done);
       expect(planFile().existsSync(), isFalse);
+    });
+
+    test('a count that was never noted is made up for', () async {
+      await leftBehind(status: PackageStatus.queued);
+      await db
+          .update(db.packages)
+          .write(const PackagesCompanion(total: Value(0)));
+      await manager.start();
+      await look();
+      expect((await package()).total, 2);
     });
 
     test('files handed over by version 1.0.0 are taken back', () async {

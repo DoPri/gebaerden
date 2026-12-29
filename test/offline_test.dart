@@ -290,9 +290,12 @@ void main() {
   group('on a device with an SD card', () {
     late Directory card;
 
-    setUp(() {
+    setUp(() async {
       card = Directory('${channels.tempDir.path}/karte')..createSync();
       channels.card = card.path;
+      await db
+          .into(db.settings)
+          .insert(const StoredSetting(key: 'device:folder', value: 'abc'));
     });
 
     /// Files take real time, a flush most of all.
@@ -331,7 +334,7 @@ void main() {
       expect(find.text('SPEICHERORT'), findsOneWidget);
 
       final old = File('${channels.tempDir.path}/media/951.mp4');
-      final moved = File('${card.path}/media/951.mp4');
+      final moved = File('${card.path}/media/abc/951.mp4');
       await hit(tester, find.text('SD-Karte'));
       await until(tester, () => moved.existsSync() && !old.existsSync());
       expect(moved.existsSync(), isTrue);
@@ -348,7 +351,7 @@ void main() {
       await open(tester);
       (downloads.place as ValueNotifier<MediaPlace?>).value = MediaPlace(
         onCard: true,
-        folder: '${card.path}/media',
+        folder: '${card.path}/media/abc',
         moving: true,
       );
       await settle(tester, steps: 1);
@@ -378,7 +381,7 @@ void main() {
 
     testWidgets('a move that got stuck can be tried again', (tester) async {
       await have();
-      final block = Directory('${card.path}/media/951.mp4.part')
+      final block = Directory('${card.path}/media/abc/951.mp4.part')
         ..createSync(recursive: true);
       await open(tester);
       await hit(tester, find.text('SD-Karte'));
@@ -393,7 +396,7 @@ void main() {
 
       block.deleteSync();
       await hit(tester, find.text('SD-Karte'));
-      final moved = File('${card.path}/media/951.mp4');
+      final moved = File('${card.path}/media/abc/951.mp4');
       await until(tester, () => moved.existsSync() && !shows('verschoben'));
       expect(find.textContaining('verschoben'), findsNothing);
       expect(moved.existsSync(), isTrue);
@@ -434,6 +437,53 @@ void main() {
       expect(find.text('SPEICHERORT'), findsNothing);
       await drain(tester);
     });
+  });
+
+  testWidgets('a missing card is not given up by choosing it again', (
+    tester,
+  ) async {
+    await open(tester);
+    (downloads.place as ValueNotifier<MediaPlace?>).value = const MediaPlace(
+      onCard: true,
+      folder: null,
+      stuck: true,
+    );
+    await settle(tester, steps: 1);
+    await hit(tester, find.text('SD-Karte'));
+    expect(find.text('Ohne SD-Karte weitermachen?'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('a card that left during a move is waited for', (tester) async {
+    await db
+        .into(db.settings)
+        .insert(const StoredSetting(key: 'device:folder', value: 'abc'));
+    await db
+        .into(db.assets)
+        .insert(
+          StoredAsset(
+            videoId: 951,
+            kind: AssetKind.video,
+            entryId: 1,
+            localPath: '/storage/karte/media/abc/951.mp4',
+            bytes: 5,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+    await open(tester);
+    const hint =
+        'Die SD-Karte fehlt. Setze sie wieder ein, damit die übrigen '
+        'Downloads verschoben werden können. Wenn du sie nicht mehr hast, '
+        'tippe auf „Interner Speicher“.';
+    expect(find.text(hint), findsOneWidget);
+
+    await hit(tester, find.text('SD-Karte'));
+    expect(find.text('Ohne SD-Karte weitermachen?'), findsNothing);
+    await hit(tester, find.text('Interner Speicher'));
+    expect(find.text('Ohne SD-Karte weitermachen?'), findsOneWidget);
+    await hit(tester, find.text('Abbrechen'));
+    expect(find.text(hint), findsOneWidget);
+    await drain(tester);
   });
 
   testWidgets('a thumbnail on a missing card comes from its url', (

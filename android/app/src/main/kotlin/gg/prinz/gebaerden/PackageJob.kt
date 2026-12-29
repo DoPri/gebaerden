@@ -184,7 +184,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         // Only Android itself may create this app's folder on an SD card.
         service.getExternalFilesDirs(null)
         val folder = File(plan.getString("folder"))
-        if (!folder.isDirectory && !folder.mkdirs()) return giveUp("away")
+        if (!folder.isDirectory && !folder.mkdirs()) return giveUp(noFolder(folder))
         val settled = HashSet<String>()
         if (log.exists()) {
             log.forEachLine {
@@ -217,7 +217,7 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         if (target.exists()) return settle(target, null, true)
 
         // An SD card that fills up cuts files short without any error.
-        val onCard = !target.path.startsWith(service.filesDir.path)
+        val onCard = onCard(target)
         val spare = if (onCard) CARD_RESERVE else SPARE_BYTES
         if (onCard) obstacle(target, spare)?.let { return giveUp(it) }
 
@@ -250,8 +250,13 @@ internal class PackageRun(val service: PackageJob, val params: JobParameters) {
         if (silence.incrementAndGet() >= PATIENCE) offline = true
     }
 
+    private fun onCard(file: File) = !file.path.startsWith(service.filesDir.path)
+
+    // Internal storage is never out, it can only lack room for a folder.
+    private fun noFolder(folder: File) = if (onCard(folder)) "away" else "full"
+
     private fun obstacle(target: File, spare: Long) = when {
-        !target.parentFile!!.isDirectory -> "away"
+        !target.parentFile!!.isDirectory -> noFolder(target.parentFile!!)
         target.parentFile!!.usableSpace < spare -> "full"
         else -> null
     }

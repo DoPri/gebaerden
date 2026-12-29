@@ -82,6 +82,7 @@ class MediaPlace {
     required this.folder,
     this.moving = false,
     this.stuck = false,
+    this.waiting = false,
   });
 
   final bool onCard;
@@ -92,6 +93,9 @@ class MediaPlace {
 
   /// Some downloads could not be moved and stay where they were.
   final bool stuck;
+
+  /// Some are still on a card that was pulled out before they were moved.
+  final bool waiting;
 }
 
 /// Why downloads cannot be moved, in bytes.

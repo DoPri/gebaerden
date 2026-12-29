@@ -24,6 +24,9 @@ class FakeChannels {
   int cardFree = 1 << 30;
   int free = 1 << 30;
 
+  /// Runs before Android answers where files can go.
+  Future<void> Function()? looking;
+
   /// Runs while native code is still busy with a stop.
   Future<void> Function()? stopping;
 
@@ -151,9 +154,15 @@ class FakeChannels {
       });
     }
 
+    Map<String, Object?> storage() => {
+      'card': card,
+      'cardFree': cardFree,
+      'free': free,
+    };
+
     _handle('gg.prinz.gebaerden/downloads', (call) {
       if (call.method == 'storage') {
-        return {'card': card, 'cardFree': cardFree, 'free': free};
+        return looking?.call().then((_) => storage()) ?? storage();
       }
       final args = call.arguments as Map<Object?, Object?>;
       if (call.method == 'stop') {

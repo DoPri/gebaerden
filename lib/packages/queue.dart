@@ -44,11 +44,14 @@ const mediaFolder = 'media';
 /// Everything a package has to fetch. It lies on disk, so that whoever carries
 /// on later knows what is left.
 class PackagePlan {
-  const PackagePlan(this.id, this.label, this.files);
+  PackagePlan(this.id, this.label, this.files);
 
   final String id;
   final String label;
   final List<MediaFile> files;
+
+  /// Where its files end up, null until it is saved.
+  String? folder;
 
   static Future<File> file(String id) async {
     final support = await getApplicationSupportDirectory();
@@ -63,7 +66,7 @@ class PackagePlan {
       return PackagePlan(id, json['label'] as String, [
         for (final file in json['files'] as List)
           MediaFile.fromJson(file as Map<String, dynamic>),
-      ]);
+      ])..folder = json['folder'] as String?;
       // An unreadable plan is worth no more than a missing one.
     } on Object {
       return null;
@@ -86,6 +89,7 @@ class PackagePlan {
       flush: true,
     );
     await draft.rename(target.path);
+    this.folder = folder;
   }
 }
 

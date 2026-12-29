@@ -71,6 +71,7 @@ class Downloads {
     for (final row in open) {
       unawaited(_carryOn(row));
     }
+    await _goOn();
     unawaited(_storage.gather());
   }
 
@@ -82,31 +83,39 @@ class Downloads {
     try {
       final shortage = await _storage.choose(onCard: onCard);
       if (shortage != null) return shortage;
+      // Chosen while a card was out, so nobody waits for it any more.
+      await _dropMissing(givenUp: place.value?.waiting ?? false);
+      for (final row in await openPackages(_db)) {
+        _release(row.id);
+        await _inTurn(row.id, () => _halt(row.id));
+      }
+      // Paused or started again in between, a package is not ours to carry on.
+      for (final row in await openPackages(_db)) {
+        if (!_runs.containsKey(row.id)) unawaited(_carryOn(row));
+      }
+      await _goOn();
+      return null;
     } on NoCard {
       return null;
+    } finally {
+      // A refused choice has halted an earlier move as well.
+      unawaited(_storage.gather());
     }
-    await _dropMissing();
-    for (final row in await openPackages(_db)) {
-      _release(row.id);
-      await _inTurn(row.id, () => _halt(row.id));
-    }
-    // Paused or started again in between, a package is not ours to carry on.
-    for (final row in await openPackages(_db)) {
-      if (!_runs.containsKey(row.id)) unawaited(_carryOn(row));
-    }
-    unawaited(_storage.gather());
-    return null;
   });
 
   // Dart was gone, so whatever was not handed over by then is still open.
   Future<void> _carryOn(StoredPackage row) async {
     final id = row.id;
     final run = _runs[id] = CancelToken();
-    final plan = await _plan(id);
-    if (run.isCancelled) return;
-    if (plan == null) return _begin(_specOf(row));
 
     try {
+      await _storage.folder();
+      final plan = await _plan(id);
+      if (run.isCancelled) return;
+      // What its log calls done was lost along with an earlier card.
+      if (plan == null || !await _storage.reaches(plan.folder)) {
+        return await _begin(_specOf(row));
+      }
       await _refresh(id);
       // It ended while Dart was gone.
       if (!_plans.containsKey(id)) return;
@@ -121,6 +130,21 @@ class Downloads {
       // Without a job nothing would ever move, so offer a button instead.
     } on Object {
       if (!run.isCancelled) await _setStatus(id, PackageStatus.queued);
+    }
+  }
+
+  /// Takes up again what only stopped for want of a card.
+  Future<void> _goOn() async {
+    final now = place.value;
+    if (now != null && now.folder == null) return;
+    final stopped = _db.select(_db.packages)
+      ..where(
+        (t) =>
+            t.status.equalsValue(PackageStatus.error) &
+            t.error.equals(_cardMissing),
+      );
+    for (final row in await stopped.get()) {
+      unawaited(_begin(_specOf(row)));
     }
   }
 
@@ -259,6 +283,8 @@ class Downloads {
   Future<void> _refreshRow(String id) async {
     final progress = await _progress(id);
     if (progress == null) return;
+    // While a card is out nobody can tell what has arrived on it.
+    if (!await _storage.reaches(progress.plan.folder)) return;
 
     final states = await _collect(progress);
     // Atomic read-modify-write prevents overwriting a concurrent pause.
@@ -302,6 +328,7 @@ class Downloads {
     await (_db.update(_db.packages)..where((t) => t.id.equals(id))).write(
       PackagesCompanion(
         done: Value(done),
+        total: Value(progress.plan.files.length),
         bytes: Value(progress.bytes),
         status: Value(status),
         error: Value(switch (failed) {
@@ -497,8 +524,11 @@ class Downloads {
       'cancel' => cancelPackage(group),
       'full' => _giveUp(
         group,
-        'Dein Speicherplatz ist voll. Bitte gib Speicherplatz frei und '
-        'setze den Download dann fort.',
+        place.value?.onCard ?? false
+            ? 'Deine SD-Karte ist voll. Bitte gib dort Speicherplatz frei und '
+                  'setze den Download dann fort.'
+            : 'Dein Speicherplatz ist voll. Bitte gib Speicherplatz frei und '
+                  'setze den Download dann fort.',
       ),
       'away' => _giveUp(group, _cardMissing),
       _ => Future<void>.value(),
@@ -549,6 +579,7 @@ class Downloads {
   Future<void> reconcile() async {
     await look();
     await _dropMissing();
+    await _goOn();
     unawaited(_storage.gather());
     final running = await (_db.select(
       _db.packages,
@@ -559,8 +590,8 @@ class Downloads {
   }
 
   // Purge records if files were deleted externally.
-  Future<void> _dropMissing() async {
-    final gone = await _storage.gone();
+  Future<void> _dropMissing({bool givenUp = false}) async {
+    final gone = await _storage.gone(givenUp: givenUp);
     if (gone.isEmpty) return;
     await _db.batch((b) {
       for (final asset in gone) {
