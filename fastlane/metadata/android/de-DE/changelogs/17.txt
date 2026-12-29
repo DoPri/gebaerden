@@ -1,0 +1,8 @@
+• Downloads lassen sich auf die SD-Karte verschieben
+• Frei üben: eine Liste durchgehen, ohne den Lernplan zu ändern
+• Schwierige Gebärden, Notizen und Lernkalender
+• Zwei Varianten nebeneinander vergleichen, Abschnitte wiederholen
+• Neue Themen: Kita, Schule, Arztpraxis, Pflege und Notfall
+• Automatische Sicherung einmal täglich im Hintergrund
+• Downloads laufen im Hintergrund weiter, auch wenn die App geschlossen ist
+• Viele Fehler behoben, unter anderem beim Importieren und bei Erinnerungen
