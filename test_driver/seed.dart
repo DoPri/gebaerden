@@ -53,6 +53,7 @@ Future<({StoredList topic, AppSettings settings})> seedStore() async {
 
   final settings = AppSettings(db);
   await settings.load();
+  await settings.set('tourDone', true);
   await settings.set('speed', 0.25);
   await settings.set('mirror', true);
   await settings.set('mode', ReviewMode.choice.name);

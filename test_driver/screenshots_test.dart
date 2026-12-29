@@ -38,16 +38,6 @@ void main() {
   testWidgets('the store set', (tester) async {
     var taken = 0;
 
-    // The system bars are not part of the captured surface, they leave an
-    // empty strip that `tools/screenshots.py` cuts off. Their height rides
-    // along in the file name, because takeScreenshot only accepts args on web.
-    Future<void> shot(String name) => binding.takeScreenshot(
-      '${(++taken).toString().padLeft(2, '0')}-$name'
-      '-${settings.themeMode == ThemeMode.dark ? 'dunkel' : 'hell'}'
-      '--top${tester.view.viewPadding.top.round()}'
-      '--bottom${tester.view.viewPadding.bottom.round()}',
-    );
-
     Future<void> settle() => tester.pumpAndSettle(const Duration(seconds: 2));
 
     /// pumpAndSettle takes an interval, not a wait. Real time only passes
@@ -57,6 +47,25 @@ void main() {
         () => Future<void>.delayed(const Duration(seconds: 3)),
       );
       await settle();
+    }
+
+    // The system bars are not part of the captured surface, they leave an
+    // empty strip that `tools/screenshots.py` cuts off. Their height rides
+    // along in the file name, because takeScreenshot only accepts args on web.
+    Future<void> shot(String name) async {
+      // A slow device would otherwise show a keyboard, half a menu or no
+      // thumbnails.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await breathe();
+      if (find.byType(EntryRow).evaluate().isNotEmpty) {
+        await waitForThumbnails(tester);
+      }
+      await binding.takeScreenshot(
+        '${(++taken).toString().padLeft(2, '0')}-$name'
+        '-${settings.themeMode == ThemeMode.dark ? 'dunkel' : 'hell'}'
+        '--top${tester.view.viewPadding.top.round()}'
+        '--bottom${tester.view.viewPadding.bottom.round()}',
+      );
     }
 
     Future<void> tap(Finder target) async {
@@ -74,8 +83,6 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Haus');
     await settle();
     await waitFor(tester, 'the search results', find.byType(EntryRow));
-    await waitForThumbnails(tester);
-    await breathe();
     await shot('woerterbuch');
 
     await tap(find.byType(EntryRow).first);
@@ -95,14 +102,12 @@ void main() {
 
     await tap(find.text('Loslegen'));
     await waitFor(tester, 'the card', find.text('Welches Wort ist das?'));
-    await breathe();
     await shot('abfrage');
     await tap(find.text('Beenden'));
 
     await reach(tester, find.text('Fingeralphabet'));
     await tap(find.text('Fingeralphabet'));
     await waitFor(tester, 'the drill', find.text('Welcher Buchstabe ist das?'));
-    await breathe();
     await shot('fingeralphabet');
     await back();
 
