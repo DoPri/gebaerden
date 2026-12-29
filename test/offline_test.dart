@@ -12,6 +12,7 @@ import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/ui/offline_screen.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart' show LinearProgressIndicator;
 
 import 'channels.dart';
 import 'fake_storage.dart';
@@ -64,7 +65,13 @@ void main() {
   Future<StoredPackage?> package(String id) =>
       (db.select(db.packages)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Future<void> queue(String id, String label, PackageStatus status) => db
+  Future<void> queue(
+    String id,
+    String label,
+    PackageStatus status, {
+    int done = 1,
+    int total = 4,
+  }) => db
       .into(db.packages)
       .insertOnConflictUpdate(
         StoredPackage(
@@ -72,8 +79,8 @@ void main() {
           label: label,
           spec: jsonEncode(const EntryPackage(1, 'Hallo').toJson()),
           status: status,
-          done: 1,
-          total: 4,
+          done: done,
+          total: total,
           bytes: 12,
           updatedAt: DateTime.now(),
         ),
@@ -164,6 +171,24 @@ void main() {
       expect(find.text('2 Dateien fehlen.'), findsOneWidget);
       await drain(tester);
     });
+
+    for (final (status, bar) in [
+      (PackageStatus.queued, null),
+      (PackageStatus.paused, 0.0),
+      (PackageStatus.error, 0.0),
+    ]) {
+      testWidgets('its bar ${bar == null ? 'moves' : 'stays empty'} when '
+          '${status.name} without a file count', (tester) async {
+        await queue('entry:1', 'Hallo', status, done: 0, total: 0);
+        await open(tester);
+
+        final shown = tester.widget<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        );
+        expect(shown.value, bar);
+        await drain(tester);
+      });
+    }
   });
 
   testWidgets('clearing asks first and can be waved off', (tester) async {

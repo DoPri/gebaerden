@@ -389,7 +389,14 @@ class _Jobs extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 6),
-                    _Bar(value: job.total > 0 ? job.done / job.total : null),
+                    _Bar(
+                      value: job.total > 0
+                          ? job.done / job.total
+                          : switch (job.status) {
+                              PackageStatus.paused || PackageStatus.error => 0,
+                              _ => null,
+                            },
+                    ),
                   ],
                 ),
               ),
