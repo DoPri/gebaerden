@@ -11,8 +11,10 @@ import 'package:gebaerden/db/lists.dart';
 import 'package:gebaerden/db/repo.dart';
 import 'package:gebaerden/packages/manager.dart';
 import 'package:gebaerden/ui/offline_screen.dart';
+import 'package:gebaerden/ui/widgets/entry_list.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart' show LinearProgressIndicator;
+import 'package:material_ui/material_ui.dart'
+    show Image, LinearProgressIndicator, NetworkImage;
 
 import 'channels.dart';
 import 'fake_storage.dart';
@@ -432,6 +434,36 @@ void main() {
       expect(find.text('SPEICHERORT'), findsNothing);
       await drain(tester);
     });
+  });
+
+  testWidgets('a thumbnail on a missing card comes from its url', (
+    tester,
+  ) async {
+    final rows = await cacheEntries(db, [
+      sampleEntry(id: 1, text: 'Hallo', currentVideo: sampleVideo),
+    ]);
+    await db
+        .into(db.assets)
+        .insert(
+          StoredAsset(
+            videoId: sampleVideo.id,
+            kind: AssetKind.thumbnail,
+            entryId: 1,
+            localPath: '/storage/karte/951.jpg',
+            bytes: 1,
+            downloadedAt: DateTime.now(),
+          ),
+        );
+    await tester.pumpWidget(
+      await harness(db, EntryListView(db: db, entries: rows, onOpen: (_) {})),
+    );
+    await settle(tester, steps: 2);
+    await letThrough(tester);
+    expect(
+      find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
+      findsOneWidget,
+    );
+    await drain(tester);
   });
 
   testWidgets('without an SD card there is nothing to choose', (tester) async {

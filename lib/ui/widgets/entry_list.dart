@@ -84,6 +84,18 @@ class _Thumb extends StatelessWidget {
       size: 16,
       color: c.fgMuted,
     );
+    final remote = switch (source?.url) {
+      final url? => Image.network(
+        url,
+        fit: BoxFit.cover,
+        width: 64,
+        height: 48,
+        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+        // Some thumbnails 404 upstream.
+        errorBuilder: (_, _, _) => placeholder,
+      ),
+      _ => placeholder,
+    };
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(4),
@@ -93,23 +105,14 @@ class _Thumb extends StatelessWidget {
         color: c.surface2,
         alignment: Alignment.center,
         child: switch (source) {
-          // Some thumbnails 404 upstream.
           MediaSource(isFile: true, :final path?) => Image(
             image: localImage(path),
             fit: BoxFit.cover,
             width: 64,
             height: 48,
-            errorBuilder: (_, _, _) => placeholder,
+            errorBuilder: (_, _, _) => remote,
           ),
-          MediaSource(:final url?) => Image.network(
-            url,
-            fit: BoxFit.cover,
-            width: 64,
-            height: 48,
-            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-            errorBuilder: (_, _, _) => placeholder,
-          ),
-          _ => placeholder,
+          _ => remote,
         },
       ),
     );

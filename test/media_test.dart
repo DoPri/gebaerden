@@ -115,6 +115,18 @@ void main() {
       expect(await thumbnailsFor(db, rows), isEmpty);
     });
 
+    test('a file is left to its row, with an url in case it is gone', () async {
+      final rows = await cacheEntries(db, [
+        sampleEntry(currentVideo: sampleVideo),
+      ]);
+      const path = '/storage/karte/951.jpg';
+      await store(sampleVideo.id, AssetKind.thumbnail, rows.single.id, path);
+
+      final thumb = (await thumbnailsFor(db, rows)).values.single;
+      expect(thumb.path, path);
+      expect(thumb.url, sampleVideo.thumbnailUrl);
+    });
+
     test('an empty list asks the database nothing', () async {
       expect(await thumbnailsFor(db, []), isEmpty);
     });

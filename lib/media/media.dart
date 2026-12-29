@@ -10,7 +10,8 @@ import 'variants.dart';
 final mutedVideo = VideoPlayerOptions(mixWithOthers: true);
 
 class MediaSource {
-  const MediaSource.file(String this.path) : url = null;
+  /// With a [url] for when that file is gone.
+  const MediaSource.file(String this.path, {this.url});
   const MediaSource.network(String this.url) : path = null;
 
   final String? path;
@@ -65,8 +66,9 @@ Future<Map<int, MediaSource>> thumbnailsFor(
     if (video == null) continue;
 
     final path = local[video.id];
-    if (path != null && localExists(path)) {
-      sources[entry.id] = MediaSource.file(path);
+    if (path != null) {
+      // Not looked up here, an SD card takes up to a second for 500 files.
+      sources[entry.id] = MediaSource.file(path, url: video.thumbnailUrl);
     } else if (video.thumbnailUrl != null) {
       sources[entry.id] = MediaSource.network(video.thumbnailUrl!);
     }
